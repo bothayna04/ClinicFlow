@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.n8n/
+*.sqlite
+*.sqlite-*
+*.db
+*.dump
+*.bak
+*credential*.json
+*backup*.zip
+private/
+patient-data/
+node_modules/
+.DS_Store

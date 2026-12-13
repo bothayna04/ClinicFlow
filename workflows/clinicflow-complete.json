@@ -1,0 +1,5220 @@
+{
+  "name": "ClinicFlow — Complete Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-patient-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "31c3420e-38e5-4542-ad23-a8260c1cfde2",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -8032,
+        3616
+      ],
+      "name": "Tally Webhook",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const fields = $input.first().json.body.data.fields;\n\n// Fonction de recherche exacte pour éviter la confusion entre Nom et Prenom\nconst getExactValue = (label) => {\n  const field = fields.find(f => f.label.trim() === label);\n  if (!field) return \"\";\n  \n  if (field.options && Array.isArray(field.value)) {\n    const selected = field.options.find(opt => opt.id === field.value[0]);\n    return selected ? selected.text : \"\";\n  }\n  \n  return field.value || \"\";\n};\n\nreturn [{\n  json: {\n    prenom: getExactValue(\"Prenom\").trim(),\n    nom: getExactValue(\"Nom\").toUpperCase().trim(), // \"idrissi\" deviendra \"IDRISSI\"\n    cin: getExactValue(\"CIN\").toUpperCase().replace(/\\s/g, ''),\n    telephone: getExactValue(\"Telephone\").replace(/\\s/g, ''),\n    email: getExactValue(\"Email\").trim().toLowerCase(),\n    date_naissance: getExactValue(\"Date de naissance\"),\n    assurance: getExactValue(\"Assurance\") || \"Aucune\",\n    antecedents: getExactValue(\"Antécédents médicaux\") || \"Néant\",\n    allergies: getExactValue(\"Allergies\") || \"Aucune\",\n    traitements: getExactValue(\"Traitements en cours\") || \"Aucun\",\n    groupe_sanguin: getExactValue(\"Groupe sanguin\") || \"Inconnu\"\n  }\n}];"
+      },
+      "id": "4b1f1613-e636-47b0-bedc-fb31b7a7a572",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -7712,
+        3616
+      ],
+      "name": "Normalize Data",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cin",
+              "condition": "eq",
+              "keyValue": "={{ $json.cin }}"
+            }
+          ]
+        }
+      },
+      "id": "8b82612a-c4f7-4a96-943c-b80d3647852b",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -7472,
+        3616
+      ],
+      "name": "Check Patient Exists",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Normalize Data').item.json.telephone }}",
+        "message": "=Bienvenue {{ $('Normalize Data').item.json.prenom }} ! Votre dossier clinique a été créé. Votre numéro de dossier : {{ $json.id || $('Check Patient Exists').item.json[0].id }}. Répondez par ce numéro pour vos RDV.",
+        "options": {}
+      },
+      "id": "d9adaada-d52f-4b59-90e5-10fdba38751a",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -6464,
+        3552
+      ],
+      "name": "SMS Welcome",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b462ab13-897a-44b0-9c29-ef55bf0f44b0",
+              "leftValue": "={{ $node[\"Check Patient Exists\"].json.id }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "db908614-c641-48eb-b224-8554a232c1f8",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -7264,
+        3616
+      ],
+      "name": "Patient doesnt Exists?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "patients",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Normalize Data').item.json.telephone }}"
+            },
+            {
+              "fieldId": "assurance",
+              "fieldValue": "={{ $('Normalize Data').item.json.assurance }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Normalize Data').item.json.email }}"
+            }
+          ]
+        }
+      },
+      "id": "b5350534-ae19-4b70-9a71-6007980a3ba6",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6928,
+        3744
+      ],
+      "name": "Update Patient1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "952df396-e5fa-4339-b0f9-f7da571c246e",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -8176,
+        4000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cin",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Data1').item.json.cin }}"
+            }
+          ]
+        }
+      },
+      "id": "2d6edd18-9bfe-4f67-bdd6-7a3277b96942",
+      "name": "[Supabase] Get Patient",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7488,
+        4016
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "patient-exists-cond",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7246a798-c9e4-4ae4-a5b9-748367600adf",
+      "name": "Patient inconnu ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -7280,
+        4000
+      ]
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Normalize Data1').item.json.telephone }}",
+        "message": "Bonjour, nous n'avons pas trouvé votre dossier. Veuillez vous inscrire via ce lien pour prendre RDV : https://tally.so/r/REPLACE_FORM_1",
+        "options": {}
+      },
+      "id": "e5813d9b-6b45-4b36-9a2d-f84cb4704987",
+      "name": "Redirect Intake",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -7056,
+        3936
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "medecin_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Data1').item.json.medecin_id }}"
+            },
+            {
+              "keyName": "date",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Data1').item.json.date }}"
+            },
+            {
+              "keyName": "heure",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Data1').item.json.heure }}"
+            }
+          ]
+        }
+      },
+      "id": "74e93640-db23-4fc5-adb1-20c7f1a08fa8",
+      "name": "[Supabase] Check Slot",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7088,
+        4192
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "slot-free-cond",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f144e0ea-ea08-4155-8d87-08549e29c540",
+      "name": "Créneau libre ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6896,
+        4192
+      ]
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('[Supabase] Get Patient').item.json.telephone }}",
+        "message": "Désolé, ce créneau n'est plus disponible. Veuillez choisir un autre horaire https://tally.so/r/REPLACE_FORM_2",
+        "options": {}
+      },
+      "id": "338e0cfa-936c-483d-92d9-e1d1a8f947bd",
+      "name": "Proposer Alternatives",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -6400,
+        4304
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "appointments",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $('[Supabase] Get Patient').item.json.id }}"
+            },
+            {
+              "fieldId": "medecin_id",
+              "fieldValue": "={{ $('Normalize Data1').item.json.medecin_id }}"
+            },
+            {
+              "fieldId": "date",
+              "fieldValue": "={{ $('Normalize Data1').item.json.date }}"
+            },
+            {
+              "fieldId": "heure",
+              "fieldValue": "={{ $('Normalize Data1').item.json.heure }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "Confirmé"
+            }
+          ]
+        }
+      },
+      "id": "dcdff2e0-8ba6-44f7-9239-95a2892cb8a4",
+      "name": "[Supabase] Insert Appt",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -6608,
+        4112
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "conversations",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ JSON.stringify({ appointment_id: $json.id }) }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('[Supabase] Get Patient').item.json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "Web"
+            },
+            {
+              "fieldId": "last_intent",
+              "fieldValue": "rdv"
+            },
+            {
+              "fieldId": "id",
+              "fieldValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "56ce3234-c85a-4fbe-b6cd-e5cc576f583d",
+      "name": "[Supabase] Log Conv",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -6384,
+        4096
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "reminders",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $('[Supabase] Insert Appt').item.json.id }}"
+            },
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $('[Supabase] Get Patient').item.json.id }}"
+            },
+            {
+              "fieldId": "scheduled_at",
+              "fieldValue": "={{ new Date(new Date($('[Supabase] Insert Appt').item.json.date + 'T' + $('[Supabase] Insert Appt').item.json.heure).getTime() - 24 * 60 * 60 * 1000).toISOString() }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "pending"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "whatsapp"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Normalize Data1').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Patient inconnu ?').item.json.email }}"
+            }
+          ]
+        }
+      },
+      "id": "47807b0d-e7f1-4c6e-833c-cbb0d2f249b7",
+      "name": "[Supabase] Insert Reminder",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -5296,
+        4128
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const item = $input.first().json;\nconst body = item.body || {};\n\n// Tally envoie body.data.fields\nlet fields = [];\nif (body.data && Array.isArray(body.data.fields)) {\n  fields = body.data.fields;\n} else if (Array.isArray(body.fields)) {\n  fields = body.fields;\n} else {\n  throw new Error(\"Format Tally non reconnu. Payload : \" + JSON.stringify(body).substring(0, 500));\n}\n\n// Helper\nconst findByLabel = (keyword) => {\n  const f = fields.find(field => field.label && field.label.toLowerCase().includes(keyword.toLowerCase()));\n  return f ? f.value : '';\n};\n\n// 1. Médecin choisi (multiple choice → value = true)\nconst selectedDoctor = fields.find(f => f.label && f.label.toLowerCase().includes('médecin') && f.value === true);\nconst doctorLabel = selectedDoctor ? selectedDoctor.label : '';\n\n// Mapping UUID medecins (remplace par TES vrais UUIDs)\nconst doctorMap = {\n  'karim benani': 'REPLACE_PHONE_NUMBER-0000-0000-REPLACE_PHONE_NUMBER',\n  'fatima alaoui': 'REPLACE_PHONE_NUMBER-0000-0000-REPLACE_PHONE_NUMBER',\n  'youssef el amrani': 'REPLACE_PHONE_NUMBER-0000-0000-REPLACE_PHONE_NUMBER'\n};\n\nlet medecinId = '';\nconst dLabel = doctorLabel.toLowerCase();\nfor (const [name, uuid] of Object.entries(doctorMap)) {\n  if (dLabel.includes(name)) { medecinId = uuid; break; }\n}\n\n// 2. Autres champs\nconst cin = findByLabel('cin').toString().toUpperCase().replace(/\\s/g, '');\nconst telephone = (findByLabel('téléphone') || findByLabel('telephone')).toString().replace(/\\s/g, '');\nconst date = findByLabel('date') || fields.find(f => f.type === 'INPUT_DATE')?.value || '';\nconst heure = findByLabel('heure') || fields.find(f => f.type === 'INPUT_TIME')?.value || '';\nconst specialite = findByLabel('spécialité') || findByLabel('specialite');\n\n// 3. Hidden field doctor_email (depuis l'URL Tally)\nconst doctorEmail = body.doctor_email || '';\n\nconsole.log('Normalized:', { cin, telephone, date, heure, specialite, medecinId });\n\nreturn [{\n  json: {\n    cin,\n    telephone,\n    date,\n    heure,\n    specialite,\n    medecin_id: medecinId,\n    doctor_email: doctorEmail,\n    doctor_label: doctorLabel\n  }\n}];"
+      },
+      "id": "e8cca183-7623-4f7e-ae81-9520abbc5e25",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -7904,
+        4016
+      ],
+      "name": "Normalize Data1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $('Normalize Data').item.json.email }}",
+        "subject": "Bienvenue chez ClinicFlow 🏥",
+        "html": "=<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }\n    .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }\n    .header { background: #2563eb; color: white; padding: 30px; text-align: center; }\n    .header h1 { margin: 0; font-size: 24px; }\n    .content { padding: 30px; }\n    .info-box { background: #f8fafc; border-left: 4px solid #2563eb; padding: 15px; margin: 20px 0; }\n    .info-box p { margin: 5px 0; color: #334155; }\n    .btn { display: inline-block; background: #2563eb; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; margin: 20px 0; font-weight: bold; }\n    .btn:hover { background: #1d4ed8; }\n    .footer { background: #f8fafc; padding: 20px; text-align: center; color: #64748b; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🏥 Bienvenue chez ClinicFlow</h1>\n    </div>\n    <div class=\"content\">\n      <h2>Bonjour {{ $('Normalize Data').item.json.prenom }} !</h2>\n      <p>Votre dossier clinique a été créé avec succès.</p>\n      \n      <div class=\"info-box\">\n        <p><strong>📋 Numéro de dossier {{ $('Update Medical Record1').item.json.id }}</strong></p>\n        <p><strong>🆔 CIN :</strong> {{ $('Normalize Data').item.json.cin }}</p>\n        <p><strong>📞 Téléphone :</strong> {{ $('Normalize Data').item.json.telephone }}</p>\n        <p><strong>🏥 Assurance :</strong> {{ $('Normalize Data').item.json.assurance }}</p>\n      </div>\n\n      <p style=\"text-align: center;\">\n        <a href=\"https://tally.so/r/REPLACE_FORM_3\" class=\"btn\">📅 Prendre un rendez-vous</a>\n      </p>\n\n      <p style=\"color: #64748b; font-size: 14px;\">\n        Ce numéro de téléphone est désormais votre ligne directe avec la clinique. \n        Répondez par ce numéro pour vos rendez-vous et suivi.\n      </p>\n    </div>\n    <div class=\"footer\">\n      <p>ClinicFlow — Votre santé, notre priorité</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -6256,
+        3552
+      ],
+      "id": "e14cd1c8-8454-4ade-a09f-116d2e6299b6",
+      "name": "EMAIL Welcome"
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $('[Supabase] Get Patient').item.json.email }}",
+        "subject": "✅ Votre rendez-vous est confirmé",
+        "html": "=<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }\n    .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }\n    .header { background: #10b981; color: white; padding: 30px; text-align: center; }\n    .header h1 { margin: 0; font-size: 24px; }\n    .content { padding: 30px; }\n    .rdv-card { background: #ecfdf5; border: 2px solid #10b981; border-radius: 8px; padding: 20px; margin: 20px 0; text-align: center; }\n    .rdv-card h3 { color: #065f46; margin: 0 0 10px 0; }\n    .rdv-card p { color: #047857; font-size: 18px; margin: 5px 0; }\n    .btn { display: inline-block; background: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; margin: 20px 0; font-weight: bold; }\n    .btn:hover { background: #059669; }\n    .cancel { color: #ef4444; font-size: 13px; }\n    .footer { background: #f8fafc; padding: 20px; text-align: center; color: #64748b; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>✅ Rendez-vous confirmé</h1>\n    </div>\n    <div class=\"content\">\n      <h2>Bonjour {{ $('[Supabase] Get Patient').item.json.prenom }},</h2>\n      <p>Votre rendez-vous est bien enregistré dans notre système.</p>\n      \n      <div class=\"rdv-card\">\n        <h3>📅 Détails du rendez-vous</h3>\n        <p><strong>Date :</strong> {{ $('Normalize Data1').item.json.date }}</p>\n        <p><strong>Heure :</strong> {{ $('Normalize Data1').item.json.heure }}</p>\n        <p><strong>Médecin :</strong> {{ $('Normalize Data1').item.json.doctor_label }}</p>\n        <p><strong>Spécialité :</strong> {{ $('Normalize Data1').item.json.specialite }}</p>\n      </div>\n\n      <p style=\"text-align: center;\">\n        <a href=\"https://tally.so/r/REPLACE_FORM_3\" class=\"btn\">📅 Prendre un autre rendez-vous</a>\n      </p>\n\n      <p class=\"cancel\">\n        Pour annuler ce rendez-vous, répondez <strong>ANNULER</strong> par WhatsApp/SMS ou appelez le secrétariat.\n      </p>\n    </div>\n    <div class=\"footer\">\n      <p>ClinicFlow — Votre santé, notre priorité</p>\n      <p>📞 Secrétariat : REPLACE_PHONE_NUMBER</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -5776,
+        4160
+      ],
+      "id": "ed381623-0b63-4fac-bd97-1f46ecdca2e9",
+      "name": "Email Patient"
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $('[Supabase] Get medecin').item.json.email }}",
+        "subject": "=🩺 Nouveau rendez-vous — {{ $('Normalize Data1').item.json.date }}",
+        "html": "=<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }\n    .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }\n    .header { background: #7c3aed; color: white; padding: 20px; text-align: center; }\n    .header h1 { margin: 0; font-size: 20px; }\n    .content { padding: 25px; }\n    .patient-info { background: #faf5ff; border-left: 4px solid #7c3aed; padding: 15px; margin: 15px 0; }\n    .patient-info p { margin: 5px 0; color: #334155; }\n    .rdv-time { background: #f0fdf4; border: 1px solid #86efac; padding: 15px; border-radius: 6px; text-align: center; margin: 15px 0; }\n    .rdv-time h3 { color: #166534; margin: 0; }\n    .footer { background: #f8fafc; padding: 15px; text-align: center; color: #64748b; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🩺 Nouveau rendez-vous</h1>\n    </div>\n    <div class=\"content\">\n      <p>Bonjour Dr. {{ $('Normalize Data1').item.json.doctor_label }},</p>\n      <p>Un nouveau patient a réservé un rendez-vous.</p>\n      \n      <div class=\"rdv-time\">\n        <h3>📅 {{ $('Normalize Data1').item.json.date }} à {{ $('Normalize Data1').item.json.heure }}</h3>\n      </div>\n\n      <div class=\"patient-info\">\n        <p><strong>👤 Patient :</strong> {{ $('[Supabase] Get Patient').item.json.prenom }} {{ $('[Supabase] Get Patient').item.json.nom }} <p>\n        <p><strong>📞 Téléphone :</strong> {{ $('[Supabase] Get Patient').item.json.telephone }}</p>\n        <p><strong>📧 Email :</strong> {{ $('[Supabase] Get Patient').item.json.email }}</p>\n        \n      </div>\n\n      <p style=\"color: #64748b; font-size: 13px;\">\n        Ce rendez-vous a été confirmé automatiquement par le système ClinicFlow.\n      </p>\n    </div>\n    <div class=\"footer\">\n      <p>ClinicFlow — Système de gestion clinique</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -5552,
+        4144
+      ],
+      "id": "4c605634-5271-4271-af4c-57eb1807328c",
+      "name": "Email Docteur"
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('[Supabase] Get Patient').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=RDV Confirmé ! Bonjour {{ $('[Supabase] Get Patient').item.json.prenom }}, votre RDV est bloqué pour le {{ $('Normalize Data1').item.json.date }} à {{ $('Normalize Data1').item.json.heure }} .",
+        "options": {}
+      },
+      "id": "c3d19e65-27bd-4e5e-adf7-800381b6972b",
+      "name": "WhatsApp Confirm",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -6176,
+        4128
+      ]
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('[Supabase] Get Patient').item.json.telephone }}",
+        "message": "=RDV Confirmé ! Bonjour {{ $('[Supabase] Get Patient').item.json.prenom }}, votre RDV est bloqué pour le {{ $('Normalize Data1').item.json.date }} à {{ $('Normalize Data1').item.json.heure }} .",
+        "options": {}
+      },
+      "id": "3ca339a0-5e33-4f86-802c-84174ec2c29f",
+      "name": "SMS Confirm",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -6000,
+        4128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medecins",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.medecin_id }}"
+            }
+          ]
+        }
+      },
+      "id": "560fc694-cd1f-4b30-b5af-9ae8c3695ef5",
+      "name": "[Supabase] Get medecin",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7728,
+        4016
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7728,
+        4656
+      ],
+      "id": "884e4787-c4f2-4634-9fe9-f6f48018c3c4",
+      "name": "Get Patient Info",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Pending Reminders1').item.json.appointment_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7520,
+        4656
+      ],
+      "id": "129d9cf7-26fa-488a-a212-d250bc731b37",
+      "name": "Get Appointment Info",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "const reminder = $('Get Pending Reminders1').item.json;\nconst patient = $('Get Patient Info').item.json || {};\nconst apptRaw = $('Get Appointment Info').item.json || {};\nconst appt = apptRaw.id ? apptRaw : {};\n\n// Type de rappel\nconst type = reminder.type || (reminder.appointment_id ? 'rdv' : 'suivi');\n\n// Construction du message selon le type\nlet message = '';\nif (type === 'rdv' && appt.date) {\n  message = `🔔 Rappel ClinicFlow\\n\\nBonjour ${patient.prenom || ''},\\n\\nVous avez un rendez-vous le ${appt.date}${appt.heure ? ' à ' + appt.heure : ''}.\\n\\nPour confirmer, répondez OUI.\\nPour annuler, répondez ANNULER.`;\n} else if (type === 'medicament') {\n  message = `🔔 Rappel ClinicFlow\\n\\nBonjour ${patient.prenom || ''},\\n\\nN'oubliez pas de prendre vos médicaments aujourd'hui. Suivez bien les posologies prescrites.`;\n} else if (type === 'examen') {\n  message = `🔔 Rappel ClinicFlow\\n\\nBonjour ${patient.prenom || ''},\\n\\nPensez à réaliser vos examens complémentaires prévus. Contactez-nous si vous avez besoin d'aide.`;\n} else {\n  message = `🔔 Rappel ClinicFlow\\n\\nBonjour ${patient.prenom || ''},\\n\\nCeci est un rappel pour votre suivi médical. N'hésitez pas à nous contacter.`;\n}\n\n// HTML pour l'email\nconst emailHtml = `<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }\n    .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }\n    .header { background: #f59e0b; color: white; padding: 30px; text-align: center; }\n    .content { padding: 30px; }\n    .rdv-card { background: #fffbeb; border: 2px solid #f59e0b; border-radius: 8px; padding: 20px; margin: 20px 0; text-align: center; }\n    .footer { background: #f8fafc; padding: 20px; text-align: center; color: #64748b; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\"><h1>🔔 Rappel</h1></div>\n    <div class=\"content\">\n      <h2>Bonjour ${patient.prenom || ''},</h2>\n      <p>${message.replace(/\\n/g, '<br>')}</p>\n      ${appt.date ? `<div class=\"rdv-card\"><p><strong>📅 Date :</strong> ${appt.date}</p><p><strong>🕐 Heure :</strong> ${appt.heure || ''}</p></div>` : ''}\n    </div>\n    <div class=\"footer\"><p>ClinicFlow — Votre santé, notre priorité</p></div>\n  </div>\n</body>\n</html>`;\n\nreturn [{\n  json: {\n    reminder_id: reminder.id,\n    patient_id: reminder.patient_id,\n    appointment_id: reminder.appointment_id,\n    canal: reminder.canal || 'sms',\n    telephone: reminder.telephone || patient.telephone,\n    email: reminder.email || patient.email,\n    prenom: patient.prenom,\n    nom: patient.nom,\n    rdv_date: appt.date,\n    rdv_heure: appt.heure,\n    message_text: message,\n    email_html: emailHtml,\n    reminder_type: type,\n    scheduled_at: reminder.scheduled_at\n  }\n}];"
+      },
+      "id": "6d14c0ee-1feb-4957-8eb4-4265708a32f9",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -7296,
+        4656
+      ],
+      "name": "Merge & Prepare",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "2b34e3e6-9c84-42fb-a4aa-7c2aef8a9b2d",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        -8160,
+        4656
+      ],
+      "name": "Every Hour1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "reminders",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pending"
+            },
+            {
+              "keyName": "scheduled_at",
+              "condition": "lte",
+              "keyValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7952,
+        4656
+      ],
+      "id": "2d5caa54-5403-441f-a0fd-628b2837f72a",
+      "name": "Get Pending Reminders1"
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.canal }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "whatsapp",
+              "outputKey": "0"
+            },
+            {
+              "value2": "sms",
+              "outputKey": "1"
+            },
+            {
+              "value2": "email",
+              "outputKey": "2"
+            }
+          ]
+        },
+        "fallbackOutput": 2
+      },
+      "id": "7adf410d-2fc9-4c3e-8e50-3046a907d453",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        -7040,
+        4656
+      ],
+      "name": "Switch Canal1",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "={{ $json.message_text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -6752,
+        4464
+      ],
+      "id": "658573b0-1ad3-4964-9656-e3b37e4e72fa",
+      "name": "Send WhatsApp1"
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "message": "={{ $json.message_text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -6752,
+        4656
+      ],
+      "id": "444d361d-de62-4724-8538-6487d0e5f85a",
+      "name": "Send SMS1"
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $json.email }}",
+        "subject": "🔔 Rappel — ClinicFlow",
+        "html": "={{ $json.email_html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -6752,
+        4848
+      ],
+      "id": "f87020b8-50b2-4c38-97bc-c46dfdd72cb2",
+      "name": "Send Email1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "reminders",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Pending Reminders1').item.json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "sent"
+            },
+            {
+              "fieldId": "sent_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -6432,
+        4656
+      ],
+      "id": "ddb330cc-3a8c-4eda-aebf-46166cf570a6",
+      "name": "Update Reminder Sent1"
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message_text.substring(0,120) }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $json.canal }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $json.email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "reminder"
+            },
+            {
+              "fieldId": "received_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -6208,
+        4656
+      ],
+      "id": "013788b4-25f3-42c1-915b-4d4f4041a04b",
+      "name": "Log Message1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-incoming-reply",
+        "options": {}
+      },
+      "id": "3276759c-0874-413e-8b78-b13f7f5b3307",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -8176,
+        5168
+      ],
+      "name": "Twilio Inbound Webhook",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $input.first().json.body || {};\nconst from = body.From || '';\nconst telephone = from.replace('whatsapp:', '').replace(/\\s/g, '');\nconst message = (body.Body || '').trim();\nreturn [{ json: { telephone, message_raw: message, canal: from.includes('whatsapp') ? 'whatsapp' : 'sms' } }];"
+      },
+      "id": "3af7e591-e3fa-4d92-93da-cc92e119e84f",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -7936,
+        5168
+      ],
+      "name": "Extract & Clean Phone",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telephone",
+              "condition": "eq",
+              "keyValue": "={{ $json.telephone }}"
+            }
+          ]
+        }
+      },
+      "id": "da4e8694-a01a-4f48-8186-e0757c6f342a",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -7696,
+        5168
+      ],
+      "name": "Get Patient",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "pat-exists",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7283cd2-f790-44cf-96b2-aeef50691ce2",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -7456,
+        5168
+      ],
+      "name": "Patient Exists?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Extract & Clean Phone').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🤔 Bonjour, nous ne vous avons pas trouvé dans notre système. Veuillez d'abord vous inscrire ici : https://tally.so/r/REPLACE_FORM_1",
+        "options": {}
+      },
+      "id": "018a6e2e-3909-4e4d-a87c-3f5894fbf6d4",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -7216,
+        5040
+      ],
+      "name": "Reply Unknown Patient",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.message_raw }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "inbound_unknown_patient"
+            }
+          ]
+        }
+      },
+      "id": "7dab0287-8681-4d4b-9496-f59a79438d47",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6976,
+        5040
+      ],
+      "name": "Log Unknown Patient",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "patient_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "Confirmé"
+            }
+          ]
+        }
+      },
+      "id": "7be090eb-242a-4354-922c-119833c748bf",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -7216,
+        5280
+      ],
+      "name": "Get Last Appt",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "appt-exists",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6b00fcd2-cef4-4314-ac3d-6c6bec297e6f",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -6976,
+        5280
+      ],
+      "name": "Appt Exists?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Extract & Clean Phone').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=📅 Bonjour, vous n'avez aucun rendez-vous en cours à confirmer. Pour prendre un RDV : https://tally.so/r/REPLACE_FORM_3",
+        "options": {}
+      },
+      "id": "4a198df2-aa30-4643-bbdb-4a01320b996d",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -6736,
+        5168
+      ],
+      "name": "Reply No Appt",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $('Extract & Clean Phone').item.json.message_raw }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "inbound_no_appt"
+            }
+          ]
+        }
+      },
+      "id": "c0f37143-7da6-44b8-a241-9b9330eda415",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6496,
+        5168
+      ],
+      "name": "Log No Appt",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medecins",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.medecin_id }}"
+            }
+          ]
+        }
+      },
+      "id": "7cd35267-0455-4eaf-a375-64efa5eb013f",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6736,
+        5408
+      ],
+      "name": "Get Medecin",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "const phone = $('Extract & Clean Phone').item.json;\nconst patient = $('Get Patient').item.json || {};\nconst appt = $('Get Last Appt').item.json || {};\nconst medecin = $input.first().json || {};\n\nconst msg = (phone.message_raw || '').toLowerCase().trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\nlet action = 'unknown';\n\nif (/^(oui|yes|confirmer|ok|d'accord|yep|1|confirme|confirmez|confirmé)$/.test(msg)) {\n  action = 'confirm';\n} else if (/^(annuler|cancel|stop|annulation|non|no|2|annulé|annule|annulez)$/.test(msg)) {\n  action = 'cancel';\n}\n\nreturn [{\n  json: {\n    telephone: phone.telephone,\n    canal: phone.canal,\n    message_raw: phone.message_raw,\n    patient_id: patient.id,\n    patient_prenom: patient.prenom,\n    patient_nom: patient.nom,\n    patient_email: patient.email,\n    appointment_id: appt.id,\n    appt_date: appt.date,\n    appt_heure: appt.heure,\n    appt_status: appt.status,\n    medecin_id: medecin.id,\n    medecin_prenom: medecin.prenom,\n    medecin_nom: medecin.nom,\n    medecin_email: medecin.email,\n    medecin_specialite: medecin.specialite,\n    action: action\n  }\n}];"
+      },
+      "id": "eaa91274-a436-4b38-bad4-939940365bbf",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -6496,
+        5408
+      ],
+      "name": "Parse & Merge Context",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "confirmé"
+            }
+          ]
+        }
+      },
+      "id": "397ff927-f21b-4777-85a3-a0db21e81f1d",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6016,
+        5168
+      ],
+      "name": "Update Appt Confirm",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Switch Action').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=✅ Merci {{ $('Switch Action').item.json.patient_prenom }}, votre rendez-vous du {{ $('Switch Action').item.json.appt_date }} à est bien confirmé. À bientôt !{{ $('Switch Action').item.json.appt_heure }}",
+        "options": {}
+      },
+      "id": "47d29a8f-e4a4-41ea-8434-c5131ec52f0d",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -5776,
+        5168
+      ],
+      "name": "WhatsApp Confirm Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $('Get Medecin').item.json.email }}",
+        "subject": "=✅ Patient confirmé — RDV {{ $('Switch Action').item.json.appt_date }}",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#10b981;color:white;padding:20px;text-align:center;}.content{padding:25px;}.info{background:#ecfdf5;border-left:4px solid #10b981;padding:15px;margin:15px 0;}.footer{background:#f8fafc;padding:15px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>✅ Confirmation de rendez-vous</h1></div><div class=\"content\"><p>Bonjour Dr.{{ $('Switch Action').item.json.medecin_nom }} ,</p><div class=\"info\"><p><strong>Patient :</strong>{{ $('Switch Action').item.json.patient_prenom }} {{ $('Switch Action').item.json.patient_nom }}</p><p><strong>Téléphone :</strong>{{ $('Switch Action').item.json.telephone }} </p><p><strong>Date :</strong> {{ $('Switch Action').item.json.appt_date }} à {{ $('Switch Action').item.json.appt_heure }}</p></div><p>Le patient a confirmé son rendez-vous.</p></div><div class=\"footer\"><p>ClinicFlow</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -5536,
+        5168
+      ],
+      "id": "88c63a47-26ea-45ca-b2b2-eb0b64b54525",
+      "name": "Email Doctor Confirm"
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "RDV confirmé par patient"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Switch Action').item.json.canal }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Switch Action').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Switch Action').item.json.patient_email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "rdv_confirm"
+            }
+          ]
+        }
+      },
+      "id": "9da64732-7660-42cd-86fb-d0a987981c42",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -5296,
+        5168
+      ],
+      "name": "Log Confirm",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "annulé"
+            }
+          ]
+        }
+      },
+      "id": "bf94b4c4-8b6c-4bce-84a7-f5727c4a9c91",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6016,
+        5408
+      ],
+      "name": "Update Appt Cancel",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=❌ Bonjour {{ $json.patient_prenom }}, votre rendez-vous du {{ $json.appt_date }} à {{ $json.appt_heure }} a été annulé. Pour reprendre un RDV : https://tally.so/r/REPLACE_FORM_3",
+        "options": {}
+      },
+      "id": "fbff8bef-0762-48bf-bf59-c8a9d868e85d",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -5776,
+        5408
+      ],
+      "name": "WhatsApp Cancel Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $json.patient_email }}",
+        "subject": "=❌ Annulation confirmée — ClinicFlow",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#ef4444;color:white;padding:30px;text-align:center;}.content{padding:30px;}.footer{background:#f8fafc;padding:20px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>❌ Rendez-vous annulé</h1></div><div class=\"content\"><h2>Bonjour {{ $json.patient_prenom }},</h2><p>Votre rendez-vous du <strong>{{ $json.appt_date }}</strong> à <strong>{{ $json.appt_heure }}</strong> avec Dr. {{ $json.medecin_nom }} a bien été annulé.</p><p style=\"text-align:center;\"><a href=\"https://tally.so/r/REPLACE_FORM_3\" style=\"display:inline-block;background:#2563eb;color:white;padding:12px 30px;text-decoration:none;border-radius:6px;font-weight:bold;\">📅 Prendre un nouveau RDV</a></p></div><div class=\"footer\"><p>ClinicFlow — Votre santé, notre priorité</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -5536,
+        5408
+      ],
+      "id": "d0a2c6ed-9c3f-4348-a8af-bc118c49d354",
+      "name": "Email Patient Cancel"
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $json.medecin_email }}",
+        "subject": "=⚠️ Annulation — RDV {{ $json.appt_date }}",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#f59e0b;color:white;padding:20px;text-align:center;}.content{padding:25px;}.alert{background:#fef3c7;border-left:4px solid #f59e0b;padding:15px;margin:15px 0;}.footer{background:#f8fafc;padding:15px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>⚠️ Annulation de rendez-vous</h1></div><div class=\"content\"><p>Bonjour Dr. {{ $json.medecin_nom }},</p><div class=\"alert\"><p><strong>Patient :</strong> {{ $json.patient_prenom }} {{ $json.patient_nom }}</p><p><strong>Téléphone :</strong> {{ $json.telephone }}</p><p><strong>Date :</strong> {{ $json.appt_date }} à {{ $json.appt_heure }}</p></div><p>Le patient a annulé son rendez-vous. Votre agenda a été mis à jour.</p></div><div class=\"footer\"><p>ClinicFlow</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -5296,
+        5408
+      ],
+      "id": "caabfd0d-15a4-4437-8e0c-414cfa94d944",
+      "name": "Email Doctor Cancel"
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "RDV annulé par patient"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $json.canal }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $json.patient_email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "rdv_cancel"
+            }
+          ]
+        }
+      },
+      "id": "343da82d-566d-4f29-bd09-00bd0999d3c0",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -5120,
+        5408
+      ],
+      "name": "Log Cancel",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🤔 Je n'ai pas compris votre réponse. Pour confirmer votre rendez-vous, répondez **OUI**. Pour l'annuler, répondez **ANNULER**.",
+        "options": {}
+      },
+      "id": "e35b7205-8a83-4bfe-bf63-3b17b85f7247",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -5904,
+        5712
+      ],
+      "name": "WhatsApp Unknown Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message_raw }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "inbound_unknown_reply"
+            }
+          ]
+        }
+      },
+      "id": "be5786e2-6119-4b32-975c-04e89ccbeb09",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -5568,
+        5744
+      ],
+      "name": "Log Unknown Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.action }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "confirm",
+              "outputKey": "0"
+            },
+            {
+              "value2": "cancel",
+              "outputKey": "1"
+            },
+            {
+              "value2": "msg incompris",
+              "outputKey": "2"
+            }
+          ]
+        }
+      },
+      "id": "ef48bf03-137b-45c7-96fe-46a9cccaae4d",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        -6256,
+        5408
+      ],
+      "name": "Switch Action",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "medical_records",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "antecedents",
+              "fieldValue": "={{ $('Normalize Data').item.json.antecedents }}"
+            },
+            {
+              "fieldId": "allergies",
+              "fieldValue": "={{ $('Normalize Data').item.json.allergies }}"
+            },
+            {
+              "fieldId": "traitements",
+              "fieldValue": "={{ $('Normalize Data').item.json.traitements }}"
+            },
+            {
+              "fieldId": "groupe_sanguin",
+              "fieldValue": "={{ $('Normalize Data').item.json.groupe_sanguin }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $json.created_at }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $json.updated_at }}"
+            }
+          ]
+        }
+      },
+      "id": "009c970d-c47b-4695-ae8c-8bdb293dc433",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6672,
+        3728
+      ],
+      "name": "Update Medical Record1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "patients",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "prenom",
+              "fieldValue": "={{ $('Normalize Data').item.json.prenom }}"
+            },
+            {
+              "fieldId": "nom",
+              "fieldValue": "={{ $('Normalize Data').item.json.nom }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Normalize Data').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Normalize Data').item.json.email }}"
+            },
+            {
+              "fieldId": "assurance",
+              "fieldValue": "={{ $('Normalize Data').item.json.assurance }}"
+            },
+            {
+              "fieldId": "cin",
+              "fieldValue": "={{ $('Normalize Data').item.json.cin }}"
+            }
+          ]
+        }
+      },
+      "id": "f30607e1-c169-42fe-8285-5d0222e2f688",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6848,
+        3488
+      ],
+      "name": "Create Patient",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "medical_records",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "antecedents",
+              "fieldValue": "={{ $('Normalize Data').item.json.antecedents }}"
+            },
+            {
+              "fieldId": "allergies",
+              "fieldValue": "={{ $('Normalize Data').item.json.allergies }}"
+            },
+            {
+              "fieldId": "traitements",
+              "fieldValue": "={{ $('Normalize Data').item.json.traitements }}"
+            },
+            {
+              "fieldId": "groupe_sanguin",
+              "fieldValue": "={{ $('Normalize Data').item.json.groupe_sanguin }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $json.created_at }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $json.updated_at }}"
+            }
+          ]
+        }
+      },
+      "id": "5a598947-ca0b-436f-bc20-cb6ebe791fec",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -6672,
+        3472
+      ],
+      "name": "Create Medical Record",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "pat-exists",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f94a80fd-f28e-4b3a-b080-a79b90cadd24",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -3696,
+        3840
+      ],
+      "name": "Patient Exists?1",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telephone",
+              "condition": "eq",
+              "keyValue": "={{ $json.telephone }}"
+            }
+          ]
+        }
+      },
+      "id": "7d518e90-7604-4fbe-97f7-eb5f2e107dea",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3936,
+        3840
+      ],
+      "name": "Get Patient1",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "Document reçu et archivé"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.canal }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Get Patient1').item.json.email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "document_archived"
+            }
+          ]
+        }
+      },
+      "id": "779d059b-e994-4252-8a31-c283029f8734",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2256,
+        3952
+      ],
+      "name": "Log Document",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Extract Phone & Media').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=📎 Merci {{ $('Get Patient1').item.json.prenom }}, votre document ({{ $('Extract Phone & Media').item.json.doc_type }}) a bien été reçu et ajouté à votre dossier médical.",
+        "options": {}
+      },
+      "id": "71f532b9-6364-4213-ac7f-5bc5110b3796",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -2496,
+        3952
+      ],
+      "name": "WhatsApp Doc Confirm",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "medical_records",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "patient_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "documents",
+              "fieldValue": "={{ $json.documents }}"
+            }
+          ]
+        }
+      },
+      "id": "45c57614-f4d4-45d2-8e1e-ab12a56a4665",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2736,
+        3952
+      ],
+      "name": "Update Medical Record",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const media = $('Extract Phone & Media').item.json;\nconst patient = $('Get Patient1').item.json || {};\nconst medRec = $input.first().json || {};\n\nconst existingDocs = medRec.documents || [];\nconst newDoc = {\n  url: media.media_url,\n  type: media.doc_type,\n  mime: media.media_type,\n  caption: media.body,\n  received_at: new Date().toISOString()\n};\n\nreturn [{\n  json: {\n    patient_id: patient.id,\n    documents: JSON.stringify([...existingDocs, newDoc])\n  }\n}];"
+      },
+      "id": "d6a91c04-ab6f-4dd1-9abf-a2efb65381e6",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -2976,
+        3952
+      ],
+      "name": "Prepare Doc Update",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.media_url }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "document_received"
+            }
+          ]
+        }
+      },
+      "id": "47602fff-b628-4f0c-b7ab-fd0bd0ac388d",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3216,
+        3952
+      ],
+      "name": "Log Raw Message",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medical_records",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "patient_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "cbd97369-d63d-409d-91db-ab741013ef40",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3456,
+        3952
+      ],
+      "name": "Get Medical Record",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $('Extract Phone & Media').item.json.body }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "document_unknown_patient"
+            }
+          ]
+        }
+      },
+      "id": "c287f561-6d0b-4868-903e-bd1a515b45ea",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3216,
+        3712
+      ],
+      "name": "Log Unknown",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Extract Phone & Media').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🤔 Bonjour, nous ne vous avons pas trouvé dans notre système. Veuillez d'abord vous inscrire ici : https://tally.so/r/REPLACE_FORM_1",
+        "options": {}
+      },
+      "id": "6f32f22a-d075-47d5-8af4-f251a71171a3",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -3456,
+        3712
+      ],
+      "name": "Reply Unknown",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $input.first().json.body || {};\nconst from = body.From || '';\nconst telephone = from.replace('whatsapp:', '').replace(/\\s/g, '');\nconst numMedia = parseInt(body.NumMedia || '0');\nconst mediaUrl = body.MediaUrl0 || '';\nconst mediaType = body.MediaContentType0 || '';\nconst bodyText = (body.Body || '').trim();\n\n// Détection du type de document par caption\nlet docType = 'autre';\nconst caption = bodyText.toLowerCase();\nif (caption.includes('cin') || caption.includes('carte identité')) docType = 'cin';\nelse if (caption.includes('assurance') || caption.includes('mutuelle')) docType = 'assurance';\nelse if (caption.includes('ordonnance') || caption.includes('prescription')) docType = 'ordonnance';\n\nreturn [{ json: { telephone, numMedia, media_url: mediaUrl, media_type: mediaType, body: bodyText, doc_type: docType, canal: from.includes('whatsapp') ? 'whatsapp' : 'sms' } }];"
+      },
+      "id": "002b0d45-4fa9-4d95-b772-170ef90eb135",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -4176,
+        3840
+      ],
+      "name": "Extract Phone & Media",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-document",
+        "options": {}
+      },
+      "id": "62b44c9a-0450-4b7d-9692-cfa2676dc8e0",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -4416,
+        3840
+      ],
+      "name": "Twilio Doc Webhook",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-invoice",
+        "options": {}
+      },
+      "id": "8f14d505-ddd9-4cc6-9621-f54d5bb51fc3",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -4720,
+        4224
+      ],
+      "name": "Invoice Webhook",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $input.first().json.body || {};\nconst appointment_id = body.appointment_id || '';\nconst trigger_type = body.trigger_type || 'manual';\nreturn [{ json: { appointment_id, trigger_type } }];"
+      },
+      "id": "6a252b6c-9134-4c78-973a-6191c49eeb57",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -4480,
+        4224
+      ],
+      "name": "Extract Trigger Data",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        }
+      },
+      "id": "10e7b35c-32ea-49b1-9a00-9f4d58120bb1",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -4240,
+        4224
+      ],
+      "name": "Get Appointment",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "appt-exists",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f183b171-830d-4bc2-aa01-e444ac734cfb",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -4000,
+        4224
+      ],
+      "name": "Appointment Exists?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medical_acts",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Appointment').item.json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "e83ce0c7-e199-4cb9-9ead-48130ac492e0",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3488,
+        4240
+      ],
+      "name": "Get Medical Acts",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const appt = $('Get Appointment').item.json || {};\nconst patient = $('Get Patient2').item.json || {};\nconst medecin = $('Get Medecin1').item.json || {};\nconst actsRaw = $input.all()[0]?.json || [];\n\nconst acts = Array.isArray(actsRaw) ? actsRaw : [actsRaw];\nconst total_ht = acts.reduce((sum, act) => sum + (parseFloat(act.tarif) || 0), 0);\nconst tva = total_ht * 0.20;\nconst total_ttc = total_ht + tva;\n\nreturn [{\n  json: {\n    appointment_id: appt.id,\n    patient_id: patient.id,\n    patient_prenom: patient.prenom,\n    patient_nom: patient.nom,\n    patient_cin: patient.cin,\n    patient_telephone: patient.telephone,\n    patient_email: patient.email,\n    appointment_date: appt.date,\n    appointment_heure: appt.heure,\n    medecin_nom: `Dr. ${medecin.prenom} ${medecin.nom}`,\n    medecin_specialite: medecin.specialite,\n    acts: acts.map(a => ({ libelle: a.libelle, tarif: parseFloat(a.tarif) })),\n    total_ht: total_ht.toFixed(2),\n    tva: tva.toFixed(2),\n    total_ttc: total_ttc.toFixed(2)\n  }\n}];"
+      },
+      "id": "b5f0bc7f-f429-4d24-8178-987708f8b248",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -3280,
+        4224
+      ],
+      "name": "Calculate Invoice",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const invoice = $input.first().json;\nconst now = new Date();\n\n// Numéro unique : F-YYYYMMDD-XXXX\nconst datePart = now.toISOString().slice(0,10).replace(/-/g,'');\nconst idPart = invoice.appointment_id.slice(0,4).toUpperCase();\nconst factureNum = `F-${datePart}-${idPart}`;\n\n// Date formatée FR : DD/MM/YYYY\nconst dateFR = now.toLocaleDateString('fr-FR', {\n  day: '2-digit',\n  month: '2-digit',\n  year: 'numeric'\n});\n\n// Mapping acts → actes (libelle → description)\nconst actes = invoice.acts.map(a => ({\n  description: a.libelle,\n  tarif: a.tarif\n}));\n\n// On construit uniquement les données dont le PDF a besoin\nconst payload = {\n  facture_numero: factureNum,\n  date_facture: dateFR,\n  patient_prenom: invoice.patient_prenom,\n  patient_nom: invoice.patient_nom,\n  patient_telephone: invoice.patient_telephone,\n  patient_email: invoice.patient_email || '',\n  patient_cin: invoice.patient_cin || '',\n  medecin_nom: invoice.medecin_nom,\n  medecin_specialite: invoice.medecin_specialite,\n  appointment_date: invoice.appointment_date,\n  actes: actes,\n  total_ht: invoice.total_ht,\n  tva: invoice.tva,\n  total_ttc: invoice.total_ttc\n};\n\n// On renvoie directement l'objet payload\nreturn [{ json: payload }];"
+      },
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -3072,
+        4224
+      ],
+      "name": "Prepare PDF Body",
+      "id": "1ce5609d-3169-4520-a676-565158b67a86"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfmonkey.io/api/v1/documents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"document\": {\n    \"document_template_id\": \"REPLACE_PHONE_NUMBER-0000-0000-REPLACE_PHONE_NUMBER\",\n    \"payload\": {{ JSON.stringify($json) }},\n    \"status\": \"pending\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -2848,
+        4224
+      ],
+      "name": "Generate PDF (PDFMonkey)",
+      "id": "0c128dd2-f1e9-4507-8de8-09d5214bdc33"
+    },
+    {
+      "parameters": {
+        "functionCode": "const pdfResult = $input.first().json || {};\nconst invoice = $('Calculate Invoice').item.json;\n\nconsole.log('PDFMonkey raw response:', JSON.stringify(pdfResult));\n\nconst pdfUrl = pdfResult.document?.download_url || pdfResult.document?.preview_url || '';\nconst pdfId = pdfResult.document?.id || '';\n\nif (!pdfUrl) {\n  return [{\n    json: {\n      error: true,\n      error_msg: 'PDFMonkey n\\'a pas retourné de download_url. Réponse: ' + JSON.stringify(pdfResult).substring(0, 300),\n      appointment_id: invoice.appointment_id,\n      patient_prenom: invoice.patient_prenom,\n      patient_telephone: invoice.patient_telephone\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    appointment_id: invoice.appointment_id,\n    patient_id: invoice.patient_id,\n    patient_prenom: invoice.patient_prenom,\n    patient_nom: invoice.patient_nom,\n    patient_email: invoice.patient_email,\n    patient_telephone: invoice.patient_telephone,\n    total_ht: invoice.total_ht,\n    tva: invoice.tva,\n    total_ttc: invoice.total_ttc,\n    pdf_url: pdfUrl,\n    pdf_document_id: pdfId,\n    status: 'en_attente'\n  }\n}];"
+      },
+      "id": "39393d7c-7663-4526-b40b-92becf8db6ea",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -2624,
+        4224
+      ],
+      "name": "Prepare Invoice Insert",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "invoices",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $json.appointment_id }}"
+            },
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.patient_id }}"
+            },
+            {
+              "fieldId": "pdf_url",
+              "fieldValue": "={{ $json.pdf_url }}"
+            },
+            {
+              "fieldId": "pdf_document_id",
+              "fieldValue": "={{ $json.pdf_document_id }}"
+            },
+            {
+              "fieldId": "total_ht",
+              "fieldValue": "={{ $json.total_ht }}"
+            },
+            {
+              "fieldId": "tva",
+              "fieldValue": "={{ $json.tva }}"
+            },
+            {
+              "fieldId": "total_ttc",
+              "fieldValue": "={{ $json.total_ttc }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.patient_telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $json.patient_email }}"
+            },
+            {
+              "fieldId": "patient_prenom",
+              "fieldValue": "={{ $json.patient_prenom }}"
+            }
+          ]
+        }
+      },
+      "id": "68890b57-401f-4f92-963b-ebfcca5df75e",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2464,
+        4224
+      ],
+      "name": "Insert Invoice",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🧾 Bonjour {{ $json.patient_prenom }}, votre facture de {{ $json.total_ttc }} MAD est disponible. Téléchargez-la ici : {{ $json.pdf_url }}",
+        "options": {}
+      },
+      "id": "6d03ec9f-a1d0-4ff4-8ef0-2b89fb1ce118",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -2240,
+        4272
+      ],
+      "name": "WhatsApp Invoice",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Insert Invoice').item.json.appointment_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "facture",
+              "fieldValue": "true"
+            }
+          ]
+        }
+      },
+      "id": "533f3b26-b555-477e-89d6-449103e02eb1",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2016,
+        4224
+      ],
+      "name": "Update Appointment",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "Facture générée et envoyée"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "email+whatsapp"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Insert Invoice').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Insert Invoice').item.json.email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "invoice_generated"
+            }
+          ]
+        }
+      },
+      "id": "f7c7f297-71b1-4fd9-ac63-51a9c5489015",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -1808,
+        4224
+      ],
+      "name": "Log Invoice",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "REPLACE_PHONE_NUMBER",
+        "toWhatsapp": true,
+        "message": "=⚠️ Erreur Facturation ClinicFlow\n\nLe RDV avec l'ID {{ $('Extract Trigger Data').item.json.appointment_id }} est introuvable. La facture n'a pas pu être générée.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -4000,
+        4448
+      ],
+      "name": "Notify Error - Appt Not Found1",
+      "typeVersion": 1,
+      "id": "e397251b-6280-4869-9bc7-e3d46b86b4e0"
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "Erreur: Appointment ID {{ $('Extract Trigger Data').item.json.appointment_id }} introuvable"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "whatsapp"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "invoice_error_appt_not_found"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3760,
+        4448
+      ],
+      "name": "Log Error - Appt Not Found1",
+      "typeVersion": 1,
+      "id": "0bde91b3-b7f5-4f49-b99a-1c32e946fd8c"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        }
+      },
+      "id": "76a3ba5b-95ea-46fd-a569-fed78e791748",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3760,
+        4160
+      ],
+      "name": "Get Patient2",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medecins",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Appointment Exists?').item.json.medecin_id }}"
+            }
+          ]
+        }
+      },
+      "id": "7cea1f40-d5a3-4b96-b7ed-a882d43ed348",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3632,
+        4192
+      ],
+      "name": "Get Medecin1",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $json.email }}",
+        "subject": "=🧾 Votre facture ClinicFlow — {{ $json.total_ttc }} MAD",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#1a3260;color:white;padding:30px;text-align:center;}.content{padding:30px;}.invoice-box{background:#f8fafc;border:2px solid #1a3260;padding:20px;margin:20px 0;border-radius:8px;}.btn{display:inline-block;background:#1a3260;color:white;padding:14px 32px;text-decoration:none;border-radius:6px;margin:20px 0;font-weight:bold;font-size:16px;}.btn:hover{background:#0f1f3d;}.footer{background:#f8fafc;padding:20px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>🧾 Votre facture</h1></div><div class=\"content\"><h2>Bonjour {{ $json.patient_prenom }},</h2><p>Votre consultation a été facturée.</p><div class=\"invoice-box\"><p><strong>Patient :</strong> {{ $json.patient_prenom }} {{ $('Prepare Invoice Insert').item.json.patient_nom }} </p><p><strong>Total TTC :</strong> <span style=\"font-size:22px;color:#1a3260;font-weight:bold;\">{{ $json.total_ttc }} MAD</span></p></div><p style=\"text-align:center;\"><a href=\"{{ $json.pdf_url }}\" class=\"btn\">📄 Télécharger le PDF</a></p><p style=\"color:#64748b;font-size:13px;text-align:center;\">Si le bouton ne fonctionne pas, copiez ce lien :<br>{{ $json.pdf_url }}</p></div><div class=\"footer\"><p>ClinicFlow — Votre santé, notre priorité</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -2240,
+        4176
+      ],
+      "name": "Email Invoice1",
+      "id": "bd39cb1f-f862-4d9b-b298-9088c3be806c"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "90ffc6bd-d39b-4b3f-abe6-a30b6ce7fd47",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        -4464,
+        4768
+      ],
+      "name": "Every Day at 9h",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "// Le RDV vient de \"Has Appointments?1\" (le vrai node qui a les données du RDV)\n// Mais attention : dans un Split In Batches ou après un IF, il faut être précis\n\n// Récupération du RDV : on remonte à \"Get Yesterday Appts1\" ou \"Has Appointments?1\"\n// Comme le flux est : Has Appointments?1 → Get Patient3 → Prepare Follow-Up\n// et que Has Appointments?1 output le RDV, on peut utiliser $() avec le nom du node\n\nconst appt = $('Has Appointments?1').item.json || $input.first().json;\nconst patient = $input.first().json || {};  // Get Patient3 output = patient\n\n// Debug pour vérifier\nconsole.log('APPT data:', JSON.stringify(appt));\nconsole.log('PATIENT data:', JSON.stringify(patient));\n\nconst tallyBase = 'https://tally.so/r/REPLACE_FORM_4';\n\nconst params = [];\nif (appt.patient_id) params.push('patient_id=' + encodeURIComponent(appt.patient_id));\nif (patient.prenom) params.push('prenom=' + encodeURIComponent(patient.prenom));\nif (patient.nom) params.push('nom=' + encodeURIComponent(patient.nom));\nif (appt.date) params.push('date_rdv=' + encodeURIComponent(appt.date));\n\nconst tallyUrl = params.length > 0 ? tallyBase + '?' + params.join('&') : tallyBase;\n\nreturn [{\n  json: {\n    appointment_id: appt.id,\n    patient_id: appt.patient_id,\n    patient_prenom: patient.prenom,\n    patient_nom: patient.nom,\n    patient_telephone: patient.telephone,\n    patient_email: patient.email,\n    appointment_date: appt.date,\n    appointment_heure: appt.heure,\n    medecin_id: appt.medecin_id,\n    tally_url: tallyUrl,\n    message: `Bonjour ${patient.prenom || ''},\\n\\nComment vous sentez-vous après votre consultation du ${appt.date} ?\\n\\nVotre avis compte ! Remplissez ce court questionnaire : ${tallyUrl}\\n\\nÀ très bientôt,\\nClinicFlow 🏥`\n  }\n}];"
+      },
+      "id": "d67ea28d-8889-406c-b2d2-777d23d8a6b2",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -3264,
+        4768
+      ],
+      "name": "Prepare Follow-Up",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "follow_ups",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $('Get Patient3').item.json.id }}"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.patient_telephone }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message }}"
+            },
+            {
+              "fieldId": "niveau",
+              "fieldValue": "normal"
+            }
+          ]
+        }
+      },
+      "id": "a39ed657-f167-4afd-b23d-0884ed9ea524",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3024,
+        4768
+      ],
+      "name": "Insert Follow Up",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "={{ $json.message }}",
+        "options": {}
+      },
+      "id": "96d530b7-834e-48e1-9eed-8258957276d1",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -2784,
+        4768
+      ],
+      "name": "WhatsApp Follow Up",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "followup_logs",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $('Has Appointments?1').item.json.id }}"
+            },
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $('Get Patient3').item.json.id }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $('Insert Follow Up').item.json.message }}"
+            },
+            {
+              "fieldId": "niveau_suivi",
+              "fieldValue": "normal"
+            }
+          ]
+        }
+      },
+      "id": "2f468691-58d6-4271-b7b3-bb6ab478a136",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2544,
+        4768
+      ],
+      "name": "Log Follow Up",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "suivi_envoye",
+              "fieldValue": "true"
+            }
+          ]
+        }
+      },
+      "id": "6cc65daf-1348-4707-88b6-f62438ca5a32",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2304,
+        4768
+      ],
+      "name": "Update Appt Sent",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "messages_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "message",
+              "fieldValue": "Suivi post-consultation envoyé"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "whatsapp"
+            },
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $('Get Patient3').item.json.telephone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Get Patient3').item.json.email }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "followup_sent"
+            }
+          ]
+        }
+      },
+      "id": "458f48e9-edb6-4783-b1ed-f64c0a967720",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2064,
+        4768
+      ],
+      "name": "Log Message",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        }
+      },
+      "id": "e142eae0-3e94-4f91-afd0-f027e9958e16",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3504,
+        4768
+      ],
+      "name": "Get Patient3",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "date",
+              "condition": "eq",
+              "keyValue": "={{ $now.minus({days: 1}).toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "keyName": "suivi_envoye",
+              "condition": "eq",
+              "keyValue": "false"
+            }
+          ]
+        }
+      },
+      "id": "ffd467de-c4af-419a-9c64-602e70f58769",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -4112,
+        4848
+      ],
+      "name": "Get Yesterday Appts1",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "has-appts",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "36fbde33-9168-4b1e-be4c-c88eb0e89074",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -3872,
+        4848
+      ],
+      "name": "Has Appointments?1",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-followup-response",
+        "options": {}
+      },
+      "id": "1e08477c-2998-4ae4-85ff-bf1661c82523",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -4752,
+        5344
+      ],
+      "name": "Tally Followup Webhook",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $input.first().json.body || {};\n\n// ========== 1. Récupération des champs ==========\nlet fields = [];\nif (body.data && Array.isArray(body.data.fields)) {\n  fields = body.data.fields;\n} else if (Array.isArray(body.fields)) {\n  fields = body.fields;\n}\n\n// ========== 2. Helper pour trouver un champ par label ==========\nconst findField = (label) => {\n  return fields.find(f => f.label && f.label.toLowerCase() === label.toLowerCase());\n};\n\n// ========== 3. Helper pour récupérer la valeur texte ==========\nconst getValue = (label) => {\n  const f = findField(label);\n  if (!f) return '';\n  \n  // Hidden field avec valeur \"undefined\" (string) → retourner ''\n  if (f.value === 'undefined' || f.value === null || f.value === undefined) return '';\n  \n  // Choix multiple → chercher le texte dans options\n  if (f.options && Array.isArray(f.value)) {\n    const selected = f.options.find(opt => f.value.includes(opt.id));\n    return selected ? selected.text : f.value.join(', ');\n  }\n  \n  // Texte simple\n  return String(f.value || '');\n};\n\n// ========== 4. Extraction des hidden fields ==========\n// Tally les met dans fields[] avec type: \"HIDDEN_FIELDS\"\nconst getHiddenValue = (label) => {\n  const f = fields.find(x => x.type === 'HIDDEN_FIELDS' && x.label === label);\n  if (!f) return '';\n  if (f.value === 'undefined' || f.value === null || f.value === undefined) return '';\n  return String(f.value || '');\n};\n\nconst patientId = getHiddenValue('patient_id');\nconst prenom = getHiddenValue('prenom') || getValue('Prénom');\nconst nom = getHiddenValue('nom') || getValue('Nom');\nconst dateRdv = getHiddenValue('date_rdv');\n\n// ========== 5. Extraction des réponses ==========\nconst ressenti = getValue('Comment vous sentez-vous après votre consultation ?');\nconst douleurs = getValue('Avez-vous des douleurs ou des symptômes persistants ?');\nconst traitement = getValue('Suivez-vous bien votre traitement prescrit ?');\nconst effets = getValue('Avez-vous des effets secondaires ?');\nconst demandeRdv = getValue('Souhaitez-vous un autre rendez-vous ?');\nconst remarques = getValue('Remarques ou questions pour votre médecin');\n\n// Note : RATING → valeur numérique directe\nconst noteField = findField('Recommanderiez-vous ClinicFlow ?');\nconst note = noteField && typeof noteField.value === 'number' ? noteField.value : 0;\n\n// ========== 6. Détection niveau urgent ==========\nlet niveau = 'normal';\nconst douleursLower = douleurs.toLowerCase();\nconst remarquesLower = (remarques || '').toLowerCase();\nconst effetsLower = (effets || '').toLowerCase();\n\nif (douleursLower.includes('sévères') || douleursLower.includes('severes') || douleursLower.includes('modérés')) niveau = 'urgent';\nif (effets && effets.length > 3) niveau = 'urgent';\nif (remarquesLower.includes('urgent') || remarquesLower.includes('hospital') || remarquesLower.includes('urgence')) niveau = 'urgent';\nif (ressenti.toLowerCase().includes('mal')) niveau = 'urgent';\n\n// ========== 7. Détection demande RDV ==========\nlet rdvNeeded = false;\nlet rdvDelay = '';\nconst dr = demandeRdv.toLowerCase();\n\nif (dr.includes('dès que possible') || dr.includes('des que possible') || dr.includes('urgent') || dr.includes('asap')) {\n  rdvNeeded = true; rdvDelay = 'asap';\n} else if (dr.includes('1 semaine') || dr.includes('semaine')) {\n  rdvNeeded = true; rdvDelay = '1_week';\n} else if (dr.includes('1 mois') || dr.includes('mois')) {\n  rdvNeeded = true; rdvDelay = '1_month';\n}\n\n// ========== 8. Output ==========\nreturn [{\n  json: {\n    patient_id: patientId,\n    prenom,\n    nom,\n    date_rdv: dateRdv,\n    ressenti,\n    douleurs,\n    traitement,\n    effets_secondaires: effets,\n    demande_rdv: demandeRdv,\n    rdv_needed: rdvNeeded,\n    rdv_delay: rdvDelay,\n    remarques: remarques || '',\n    note,\n    niveau,\n    // Debug\n    _debug_patient_id_source: patientId ? 'found' : 'empty',\n    _debug_date_rdv_source: dateRdv ? 'found' : 'empty'\n  }\n}];"
+      },
+      "id": "6b951724-8069-4416-88d5-c95da37b8766",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -4512,
+        5344
+      ],
+      "name": "Extract Tally Response",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "patient_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "6d59aecd-511c-47fd-b667-b6e7f4b95d10",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -4080,
+        5328
+      ],
+      "name": "Get Last Appointment",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "tableId": "followup_logs",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $('Get Last Appointment').item.json.id }}"
+            },
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.patient_id }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "=Réponse: {{ $('Extract Tally Response').item.json.ressenti }} | Douleurs: {{ $('Extract Tally Response').item.json.douleurs }} | Traitement: {{ $('Extract Tally Response').item.json.traitement }} | RDV: {{ $('Extract Tally Response').item.json.demande_rdv }}"
+            },
+            {
+              "fieldId": "niveau_suivi",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.niveau }}"
+            },
+            {
+              "fieldId": "ressenti",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.ressenti }}"
+            },
+            {
+              "fieldId": "douleurs",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.douleurs }}"
+            },
+            {
+              "fieldId": "traitement",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.traitement }}"
+            },
+            {
+              "fieldId": "effets_secondaires",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.effets_secondaires }}"
+            },
+            {
+              "fieldId": "demande_rdv",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.demande_rdv }}"
+            },
+            {
+              "fieldId": "remarques",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.remarques }}"
+            },
+            {
+              "fieldId": "note",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.note }}"
+            }
+          ]
+        }
+      },
+      "id": "79c7577b-29ba-4632-bc9e-c50fe0f06e36",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3888,
+        5328
+      ],
+      "name": "Save Followup Response",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Get Patient4').item.json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=Merci {{ $('Get Patient4').item.json.prenom }} ! Votre retour a bien été enregistré.{{ $json.niveau === 'urgent' ? ' Notre équipe médicale va vous contacter rapidement.' : '' }}{{ $json.rdv_needed === true ? ' Un nouveau rendez-vous vous sera proposé sous peu.' : '' }}",
+        "options": {}
+      },
+      "id": "54caf232-1215-4bf0-8b4f-54851e54d7b8",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -3648,
+        5328
+      ],
+      "name": "WhatsApp Confirm Receipt",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is-urgent",
+              "leftValue": "={{ $('Extract Tally Response').item.json.niveau }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7f98e6a4-f9f0-4b65-9dbb-6bf7ddaf1c27",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -3408,
+        5328
+      ],
+      "name": "Is Urgent?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $json.email }}",
+        "subject": "=🚨 Alerte suivi patient — {{ $('Get Patient4').item.json.prenom }} {{ $('Get Patient4').item.json.nom }}",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#ef4444;color:white;padding:20px;text-align:center;}.content{padding:25px;}.alert-box{background:#fef2f2;border:2px solid #ef4444;padding:15px;border-radius:8px;margin:15px 0;}.footer{background:#f8fafc;padding:15px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>🚨 Alerte Suivi Patient</h1></div><div class=\"content\"><p><strong>Patient :</strong> {{ $('Get Patient4').item.json.prenom }} {{ $('Get Patient4').item.json.nom }}</p><p><strong>Téléphone :</strong> {{ $('Get Patient4').item.json.telephone }}</p><p><strong>Email :</strong> {{ $('Get Patient4').item.json.email }}</p><div class=\"alert-box\"><p><strong>Ressenti :</strong> {{ $('Extract Tally Response').item.json.ressenti }}</p><p><strong>Douleurs :</strong> {{ $('Extract Tally Response').item.json.douleurs }}</p><p><strong>Effets secondaires :</strong> {{ $('Extract Tally Response').item.json.effets_secondaires }}</p><p><strong>Remarques :</strong> {{ $('Extract Tally Response').item.json.remarques }}</p></div><p><strong>Note donnée :</strong> {{ $('Extract Tally Response').item.json.note }}/5</p></div><div class=\"footer\"><p>ClinicFlow — Action requise</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -2928,
+        5200
+      ],
+      "name": "Email Alert Medecin",
+      "id": "fe9c0a18-ecdb-4af1-b9f7-c133b73645ab"
+    },
+    {
+      "parameters": {
+        "tableId": "alerts",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $('Extract Tally Response').item.json.patient_id }}"
+            },
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $('Get Last Appointment').item.json.id }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "=Suivi urgent: {{ $('Extract Tally Response').item.json.ressenti }} | Douleurs: {{ $('Extract Tally Response').item.json.douleurs }}"
+            },
+            {
+              "fieldId": "niveau",
+              "fieldValue": "urgent"
+            }
+          ]
+        }
+      },
+      "id": "6bf00a34-2c16-4675-9c44-3a9581b53bf0",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2688,
+        5200
+      ],
+      "name": "Insert Alert",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "needs-rdv",
+              "leftValue": "={{ $json.rdv_needed }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "97942a86-8b01-4a9b-b088-8ca157822d20",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -3408,
+        5568
+      ],
+      "name": "Needs Appointment?",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "functionCode": "const delay = $('Extract Tally Response').item.json.rdv_delay;\nconst now = new Date();\nlet newDate = new Date();\n\nif (delay === 'asap') {\n  newDate.setDate(now.getDate() + 1);\n} else if (delay === '1_week') {\n  newDate.setDate(now.getDate() + 7);\n} else if (delay === '1_month') {\n  newDate.setMonth(now.getMonth() + 1);\n} else {\n  newDate.setDate(now.getDate() + 3);\n}\n\nconst dateStr = newDate.toISOString().split('T')[0];\nconst patient = $('Get Patient4').item.json;\nconst lastAppt = $('Get Last Appointment').item.json;\n\nreturn [{\n  json: {\n    patient_id: patient.id,\n    medecin_id: lastAppt.medecin_id,\n    date: dateStr,\n    heure: '10:00:00',\n    specialite: lastAppt.specialite || 'Généraliste',\n    status: 'Confirmé',\n    patient_email: patient.email,\n    patient_prenom: patient.prenom,\n    patient_telephone: patient.telephone\n  }\n}];"
+      },
+      "id": "05f81765-8e93-4d8a-be39-9b0c8ab2d549",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -3168,
+        5504
+      ],
+      "name": "Calculate New Appt Date",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "appointments",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.patient_id }}"
+            },
+            {
+              "fieldId": "medecin_id",
+              "fieldValue": "={{ $json.medecin_id }}"
+            },
+            {
+              "fieldId": "date",
+              "fieldValue": "={{ $json.date }}"
+            },
+            {
+              "fieldId": "heure",
+              "fieldValue": "={{ $json.heure }}"
+            },
+            {
+              "fieldId": "specialite",
+              "fieldValue": "={{ $json.specialite }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "Confirmé"
+            }
+          ]
+        }
+      },
+      "id": "5c334a51-93f5-4afe-82be-89b41e811b4e",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -2928,
+        5504
+      ],
+      "name": "Create New Appointment",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "={{ $('Calculate New Appt Date').item.json.patient_email }}",
+        "subject": "=📅 Nouveau rendez-vous confirmé — ClinicFlow",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#10b981;color:white;padding:30px;text-align:center;}.content{padding:30px;}.rdv-box{background:#ecfdf5;border:2px solid #10b981;padding:20px;margin:20px 0;border-radius:8px;text-align:center;}.footer{background:#f8fafc;padding:20px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>📅 Rendez-vous confirmé</h1></div><div class=\"content\"><h2>Bonjour {{ $('Calculate New Appt Date').item.json.patient_prenom }},</h2><p>Suite à votre demande, nous vous avons réservé un nouveau rendez-vous :</p><div class=\"rdv-box\"><h3>{{ $json.date }}</h3><p>À {{ $json.heure }}</p></div><p>Pour annuler, répondez <strong>ANNULER</strong> par WhatsApp.</p></div><div class=\"footer\"><p>ClinicFlow</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -2688,
+        5504
+      ],
+      "name": "Email New Appt Patient",
+      "id": "bfbea7a7-b234-4558-a855-70c2ad090ff3"
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $('Calculate New Appt Date').item.json.patient_telephone }}",
+        "toWhatsapp": true,
+        "message": "=📅 Bonjour {{ $('Calculate New Appt Date').item.json.patient_prenom }}, votre nouveau RDV est confirmé pour le {{ $('Calculate New Appt Date').item.json.date }} à {{ $('Calculate New Appt Date').item.json.heure }} . Répondez ANNULER pour annuler.",
+        "options": {}
+      },
+      "id": "5797d178-7925-4526-ab72-5229dfce7c7b",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        -2448,
+        5504
+      ],
+      "name": "WhatsApp New Appt",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        }
+      },
+      "id": "0db3e376-ffec-48f1-9722-e4fe76a58f8a",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -4256,
+        5344
+      ],
+      "name": "Get Patient4",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medecins",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Last Appointment').item.json.medecin_id }}"
+            }
+          ]
+        }
+      },
+      "id": "399892c2-2ec3-45bb-85e1-ba4a47486540",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -3168,
+        5200
+      ],
+      "name": "Get Medecin2",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "date",
+              "condition": "eq",
+              "keyValue": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "keyName": "heure",
+              "condition": "gte",
+              "keyValue": "={{ $now.toFormat('HH:mm:ss') }}"
+            },
+            {
+              "keyName": "heure",
+              "condition": "lte",
+              "keyValue": "={{ $now.plus({hours: 2}).toFormat('HH:mm:ss') }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "en_attente"
+            }
+          ]
+        }
+      },
+      "id": "5dce5230-db67-42b6-a77b-fd78270ed2fb",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -1088,
+        3744
+      ],
+      "name": "Get Unconfirmed Appts",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "const allItems = items.filter(i => i.json && i.json.id);\n\nconst alerts = allItems.map(item => {\n  const appt = item.json;\n  return {\n    json: {\n      type: 'rdv_unconfirmed',\n      patient_id: appt.patient_id,\n      appointment_id: appt.id,\n      message: `⏰ RDV non confirmé : ${appt.date} à ${appt.heure}`,\n      niveau: 'normal',\n      resolved: false,\n      telephone: null,\n      medecin_id: appt.medecin_id || null\n    }\n  };\n});\n\nreturn alerts.length ? alerts : [{ json: { _skip: true } }];"
+      },
+      "id": "3eae41b6-4430-4456-8695-7fe3e2abb5c5",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -880,
+        3744
+      ],
+      "name": "Format Appt Alerts",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const apptAlerts = $('Format Appt Alerts').all().map(i => i.json).filter(j => j && !j._skip);\nconst msgItems = items.filter(i => i.json && i.json.id);\n\nconst msgAlerts = msgItems.map(item => {\n  const msg = item.json;\n  return {\n    json: {\n      type: 'message_untreated',\n      patient_id: null,\n      appointment_id: null,\n      message: `💬 Message non traité (>30min) : ${(msg.message || '').substring(0, 60)}`,\n      niveau: 'normal',\n      resolved: false,\n      telephone: msg.telephone,\n      medecin_id: null\n    }\n  };\n});\n\nconst all = [...apptAlerts, ...msgAlerts];\nreturn all.length ? all : [{ json: { _skip: true, type: 'none' } }];"
+      },
+      "id": "e33d067e-3d57-4106-a42c-d6ab70eb11b7",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -656,
+        3744
+      ],
+      "name": "Merge Appt Msg Alerts",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "// Récupère les alertes précédentes (RDV + Messages) et les WRAPPE en { json: ... }\nconst prevItems = $('Merge Appt Msg Alerts').all();\nconst prevAlerts = prevItems\n  .map(i => i.json)\n  .filter(j => j && !j._skip)\n  .map(j => ({ json: j })); // ← AJOUTE LE WRAPPER\n\n// Récupère les follow-ups urgents du node actuel\nconst fuItems = items.filter(i => i.json && i.json.id && i.json.niveau === 'urgent');\n\nconst fuAlerts = fuItems.map(item => {\n  const fu = item.json;\n  return {\n    json: {\n      type: 'followup_urgent',\n      patient_id: fu.patient_id,\n      appointment_id: null,\n      message: `🚨 Suivi urgent : ${(fu.message || '').substring(0, 100)}`,\n      niveau: 'urgent',\n      resolved: false,\n      telephone: fu.telephone,\n      medecin_id: null\n    }\n  };\n});\n\nconst all = [...prevAlerts, ...fuAlerts];\n\nif (!all.length) {\n  return [{ json: { _skip: true, message: 'Aucune alerte détectée' } }];\n}\n\nreturn all;"
+      },
+      "id": "66940809-df8c-493d-811e-82898122e289",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -464,
+        3840
+      ],
+      "name": "Merge ALL Alerts",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is-urgent",
+              "leftValue": "={{ $json.niveau }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "790c4933-4706-438f-857f-fa08ff88f529",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -64,
+        3840
+      ],
+      "name": "Is Urgent",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.patient_id }}"
+            }
+          ]
+        }
+      },
+      "id": "c08e8257-5e6c-484b-96b0-09bdebae16f5",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        144,
+        3744
+      ],
+      "name": "Get Patient Alert",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "const alert = $('Insert Alert1').item.json || {};\nconst patient = $input.first().json || {};\n\nreturn [{\n  json: {\n    patient_prenom: patient.prenom || '',\n    patient_nom: patient.nom || '',\n    patient_telephone: patient.telephone || '',\n    patient_email: patient.email || '',\n    alert_message: alert.message || '',\n    alert_niveau: alert.niveau || '',\n    alert_type: alert.type || '',\n    staff_email: 'clinic@example.invalid'  // ← Email fixe du staff\n  }\n}];"
+      },
+      "id": "1788e140-cd30-4483-b4bc-3d13473b4bc0",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        336,
+        3744
+      ],
+      "name": "Merge Context Alert",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-alert-resolved",
+        "options": {}
+      },
+      "id": "ca8e45d7-9120-443d-b3fc-941b92eddb6a",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -176,
+        4016
+      ],
+      "name": "Webhook Alert Resolved",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "5909b52a-6bb7-43a2-8438-2b66e53c3fd8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        -1280,
+        3744
+      ],
+      "name": "Every 15 Min1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "raw_messages",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "received_at",
+              "condition": "lte",
+              "keyValue": "={{ $now.minus({minutes: 30}).toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "69f6e659-2eaa-480c-85db-399cd1d37f4c",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -880,
+        3952
+      ],
+      "name": "Get Untreated Messages1",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "follow_ups",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "niveau",
+              "condition": "eq",
+              "keyValue": "urgent"
+            },
+            {
+              "keyName": "created_at",
+              "condition": "gte",
+              "keyValue": "={{ $now.minus({hours: 24}).toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "3e266c11-99a0-43b3-a213-30f897f33b3b",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -656,
+        4032
+      ],
+      "name": "Get Urgent Followups1",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "tableId": "alerts",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.patient_id }}"
+            },
+            {
+              "fieldId": "appointment_id",
+              "fieldValue": "={{ $json.appointment_id }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message }}"
+            },
+            {
+              "fieldId": "niveau",
+              "fieldValue": "={{ $json.niveau }}"
+            },
+            {
+              "fieldId": "resolved",
+              "fieldValue": "={{ $json.resolved }}"
+            },
+            {
+              "fieldId": "medecin_id",
+              "fieldValue": "={{ $json.medecin_id }}"
+            }
+          ]
+        }
+      },
+      "id": "f66956fe-35f0-472c-85df-1914e945e287",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -256,
+        3840
+      ],
+      "name": "Insert Alert1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinic@example.invalid",
+        "toEmail": "=clinic@example.invalid",
+        "subject": "=🚨 Alerte ClinicFlow — {{ $json.alert_niveau }}",
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><style>body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;}.container{max-width:600px;margin:0 auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);}.header{background:#ef4444;color:white;padding:20px;text-align:center;}.content{padding:25px;}.alert-box{background:#fef2f2;border:2px solid #ef4444;padding:15px;border-radius:8px;margin:15px 0;}.footer{background:#f8fafc;padding:15px;text-align:center;color:#64748b;font-size:12px;}</style></head><body><div class=\"container\"><div class=\"header\"><h1>🚨 Alerte ClinicFlow</h1></div><div class=\"content\"><p><strong>Type :</strong> {{ $json.alert_type }}</p><div class=\"alert-box\"><p><strong>Message :</strong> {{ $json.alert_message }}</p><p><strong>Niveau :</strong> {{ $json.alert_niveau }}</p></div><p>Patient : {{ $json.patient_prenom }} {{ $json.patient_nom }}<br>Téléphone : {{ $json.patient_telephone || 'N/A' }}</p></div><div class=\"footer\"><p>ClinicFlow Monitoring</p></div></div></body></html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        528,
+        3744
+      ],
+      "id": "c0c873fa-0395-46e7-9431-96b23278158f",
+      "name": "Email Staff1"
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = items[0].json.body || {};\nconst alertId = body.alert_id || body.id || '';\nreturn [{ json: { alert_id: alertId } }];"
+      },
+      "id": "1b3b7dec-0cd1-4f5e-b454-5936b4fa241f",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        16,
+        4016
+      ],
+      "name": "Extract Alert ID1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "alerts",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.alert_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "resolved",
+              "fieldValue": "true"
+            }
+          ]
+        }
+      },
+      "id": "2334869e-ce54-41c0-9971-c5b20df16006",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        224,
+        4016
+      ],
+      "name": "Update Alert Resolved1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = items[0].json.body || {};\nconst from = body.From || '';\nconst telephone = from.replace('whatsapp:', '').replace(/\\s/g, '');\nconst messageRaw = (body.Body || '').trim();\nconst numMedia = parseInt(body.NumMedia || '0');\nconst mediaUrl = body.MediaUrl0 || '';\n\nreturn [{\n  json: {\n    telephone,\n    message_raw: messageRaw,\n    canal: from.includes('whatsapp') ? 'whatsapp' : 'sms',\n    has_media: numMedia > 0,\n    media_url: mediaUrl,\n    twilio_sid: body.MessageSid || ''\n  }\n}];"
+      },
+      "id": "99646cad-80df-440a-be78-c103b0bdb537",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -1184,
+        4496
+      ],
+      "name": "Extract Phone & Msg",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "patients",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telephone",
+              "condition": "eq",
+              "keyValue": "={{ $json.telephone }}"
+            }
+          ]
+        }
+      },
+      "id": "b7399e5a-0bd5-40be-85cd-ea63612b4c21",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -976,
+        4496
+      ],
+      "name": "Get Patient Router",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "// 1. On récupère le message depuis le BON nœud précédent\nconst phone = $('Extract Phone & Msg').first().json || {};\n\n// 2. On récupère le patient depuis l'entrée directe (Supabase)\nconst patient = $input.first().json || {};\n\n// On normalise le texte pour la recherche\nconst msg = (phone.message_raw || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n\nlet scores = { rdv: 0, document: 0, facture: 0, urgent: 0, salutation: 0, faq: 0 };\n\n// --- Scoring par mots-clés ---\nif (phone.has_media || msg.includes('document') || msg.includes('cin') || msg.includes('assurance') || msg.includes('ordonnance') || msg.includes('carte') || msg.includes('photo')) {\n  scores.document += 10;\n}\nif (msg.includes('annule') || msg.includes('deplace') || msg.includes('deplacer') || msg.includes('rdv') || msg.includes('rendez-vous') || msg.includes('rendez vous') || msg.includes('reserver') || msg.includes('prendre rdv') || msg.includes('changer rdv')) {\n  scores.rdv += 10;\n}\nif (msg.includes('facture') || msg.includes('prix') || msg.includes('devis') || msg.includes('recu') || msg.includes('paiement') || msg.includes('combien')) {\n  scores.facture += 10;\n}\nif (msg.includes('urgent') || msg.includes('douleur') || msg.includes('douleurs') || msg.includes('fievre') || msg.includes('fièvre') || msg.includes('vertige') || msg.includes('hospital') || msg.includes('saigne') || msg.includes('crise') || msg.includes('malaise')) {\n  scores.urgent += 10;\n}\nif (msg.includes('bonjour') || msg.includes('salut') || msg.includes('bonsoir') || msg.includes('merci') || msg.includes('ok') || msg.includes('cool')) {\n  scores.salutation += 2; // score FAIBLE pour ne pas écraser les intents fonctionnels\n}\n\n// --- Détection du gagnant ---\nlet intent = 'faq';\nlet targetWorkflow = '';\nlet niveau = 'normal';\n\nconst maxScore = Math.max(...Object.values(scores));\nif (maxScore > 0) {\n  intent = Object.keys(scores).find(k => scores[k] === maxScore);\n}\n\n// --- Mapping ---\nconst workflowMap = {\n  rdv: 'clinicflow-booking-v2',\n  document: 'clinicflow-document',\n  facture: 'clinicflow-invoice',\n  urgent: 'clinicflow-alert-urgent',\n  salutation: '',\n  faq: ''\n};\n\ntargetWorkflow = workflowMap[intent] || '';\nif (intent === 'urgent') niveau = 'urgent';\n\nreturn [{\n  json: {\n    telephone: phone.telephone,\n    canal: phone.canal,\n    message_raw: phone.message_raw,\n    has_media: phone.has_media,\n    media_url: phone.media_url,\n    patient_id: patient.id || null,\n    patient_prenom: patient.prenom || '',\n    patient_nom: patient.nom || '',\n    patient_email: patient.email || '',\n    intent,\n    target_workflow: targetWorkflow,\n    niveau,\n    twilio_sid: phone.twilio_sid\n  }\n}];"
+      },
+      "id": "d23c5e19-7e3d-4b00-a0cc-bf1d8bf93416",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -784,
+        4496
+      ],
+      "name": "NLP Classify Intent",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "conversations",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telephone",
+              "condition": "eq",
+              "keyValue": "={{ $json.telephone }}"
+            }
+          ]
+        }
+      },
+      "id": "6cca329f-3dc4-4638-8bf1-5ad6be61295f",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -576,
+        4688
+      ],
+      "name": "Get Conversation",
+      "typeVersion": 1,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "functionCode": "const ctx = items[0].json || {};\nconst nlp = $('NLP Classify Intent').all()[0]?.json || {};\n\n// Parse context si Supabase retourne une string JSON\nlet existingCtx = ctx.context || {};\nif (typeof existingCtx === 'string') {\n  try { existingCtx = JSON.parse(existingCtx); } catch(e) { existingCtx = {}; }\n}\n\nconst history = existingCtx.history || [];\n\nhistory.push({\n  intent: nlp.intent || 'faq',\n  message: (nlp.message_raw || '').substring(0, 100),\n  at: new Date().toISOString()\n});\n\nconst newContext = {\n  ...existingCtx,\n  last_intent: nlp.intent || 'faq',\n  last_message: nlp.message_raw || '',\n  history: history.slice(-10)\n};\n\nreturn [{\n  json: {\n    telephone: nlp.telephone,\n    canal: nlp.canal,\n    last_intent: nlp.intent || 'faq',\n    context_json: JSON.stringify(newContext),\n    conversation_id: ctx.id || null,\n    patient_id: nlp.patient_id,\n    intent: nlp.intent || 'faq',\n    target_workflow: nlp.target_workflow || '',\n    niveau: nlp.niveau || 'normal',\n    message_raw: nlp.message_raw || '',\n    media_url: nlp.media_url || '',\n    has_media: nlp.has_media || false\n  }\n}];"
+      },
+      "id": "d9cd6c46-544e-4db6-b3fe-4a7e5cb3df70",
+      "type": "n8n-nodes-base.function",
+      "position": [
+        -384,
+        4592
+      ],
+      "name": "Prepare Context Update",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.last_intent }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "rdv",
+              "outputKey": "0"
+            },
+            {
+              "value2": "document",
+              "outputKey": "1"
+            },
+            {
+              "value2": "facture",
+              "outputKey": "2"
+            },
+            {
+              "value2": "urgent",
+              "outputKey": "3"
+            },
+            {
+              "value2": "={{ $json.last_intent }}",
+              "outputKey": "4"
+            }
+          ]
+        }
+      },
+      "id": "4bd5635c-8cb6-4a5b-9d62-c2e6137e1699",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        192,
+        4704
+      ],
+      "name": "Switch Intent",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://clinicflow.example.invalid/webhook/clinicflow-appointment",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"telephone\": \"{{ $json.telephone }}\",\n  \"message\": \"{{ $('Prepare Context Update').item.json.message_raw }}\",\n  \"canal\": \"{{ $json.canal }}\",\n  \"patient_id\": \"{{ $('Prepare Context Update').item.json.patient_id }}\"\n}",
+        "options": {}
+      },
+      "id": "74284a7a-824c-472c-b7c1-5e9e10a3d18c",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        432,
+        4288
+      ],
+      "name": "Route to Workflow 2",
+      "typeVersion": 4.1
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://clinicflow.example.invalid/webhook/clinicflow-incoming-reply",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"From\": \"{{ $json.canal === 'whatsapp' ? 'whatsapp:' + $json.telephone : $json.telephone }}\",\n  \"Body\": \"{{ $json.message_raw }}\",\n  \"NumMedia\": \"{{ $json.has_media ? '1' : '0' }}\",\n  \"MediaUrl0\": \"{{ $json.media_url }}\",\n  \"MessageSid\": \"{{ $json.twilio_sid }}\"\n}",
+        "options": {}
+      },
+      "id": "9dc58572-ceec-4ef4-bb94-8c704773f32f",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        432,
+        4496
+      ],
+      "name": "Route to Workflow 4",
+      "typeVersion": 4.1
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://clinicflow.example.invalid/webhook/clinicflow-document",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"telephone\": \"{{ $json.telephone }}\",\n  \"patient_id\": \"{{ $json.patient_id }}\",\n  \"message\": \"{{ $json.message_raw }}\"\n}",
+        "options": {}
+      },
+      "id": "7ab829bc-19f3-400a-94f3-f99afc7d9dc1",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        432,
+        4688
+      ],
+      "name": "Route to Workflow 5",
+      "typeVersion": 4.1
+    },
+    {
+      "parameters": {
+        "tableId": "alerts",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "patient_id",
+              "fieldValue": "={{ $json.patient_id }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message_raw }}"
+            },
+            {
+              "fieldId": "niveau",
+              "fieldValue": "urgent"
+            },
+            {
+              "fieldId": "resolved",
+              "fieldValue": "false"
+            }
+          ]
+        }
+      },
+      "id": "29b79545-ca8f-4f5f-beb1-952021ca7235",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        480,
+        4928
+      ],
+      "name": "Insert Urgent Alert",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🚨 Alerte URGENTE enregistrée. Notre équipe médicale va vous contacter rapidement. En cas d'urgence vitale, appelez le 15 ou rendez-vous aux urgences.",
+        "options": {}
+      },
+      "id": "12c18468-6b32-48f1-b65e-16364bf14501",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        640,
+        4896
+      ],
+      "name": "WhatsApp Urgent Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "from": "REPLACE_PHONE_NUMBER",
+        "to": "={{ $json.telephone }}",
+        "toWhatsapp": true,
+        "message": "=🤖 Bonjour, je suis l'assistant virtuel de ClinicFlow.\n\nJe peux vous aider pour :\n• 📅 Prendre/modifier un RDV\n• 📎 Envoyer un document (CIN, assurance...)\n• 🧾 Demander une facture\n• 🩺 Suivi post-consultation\n\nPour parler à un humain, répondez URGENT.",
+        "options": {}
+      },
+      "id": "7a94eb06-2964-4dd7-a80b-7487a026e80c",
+      "type": "n8n-nodes-base.twilio",
+      "position": [
+        432,
+        5088
+      ],
+      "name": "WhatsApp FAQ Reply",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicflow-message-router",
+        "options": {}
+      },
+      "id": "2e7b1375-81ba-4c7d-b826-10e7e48b1d67",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        -1376,
+        4496
+      ],
+      "name": "Twilio Inbound Webhook1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "tableId": "raw_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $json.canal }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message_raw }}"
+            },
+            {
+              "fieldId": "intent",
+              "fieldValue": "={{ $json.intent }}"
+            }
+          ]
+        }
+      },
+      "id": "48a27533-2e74-4b71-88a5-f0a6e6df7bf8",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -576,
+        4496
+      ],
+      "name": "Log Raw Message1",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "95f96d02-9dae-4985-9d01-17f61b3d8dae",
+              "leftValue": "={{ $json.conversation_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -176,
+        4592
+      ],
+      "id": "2843d415-8c97-4dfd-bd2e-700114d01f87",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "tableId": "conversations",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "canal",
+              "fieldValue": "={{ $json.canal }}"
+            },
+            {
+              "fieldId": "last_intent",
+              "fieldValue": "={{ $json.last_intent }}"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ $json.context_json }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        4816
+      ],
+      "id": "94e46d11-12ab-406c-a431-60585545180c",
+      "name": "Create conversation"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.conversation_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "telephone",
+              "fieldValue": "={{ $json.telephone }}"
+            },
+            {
+              "fieldId": "last_intent",
+              "fieldValue": "={{ $json.last_intent }}"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ $json.context_json }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "03666f96-93cf-4641-87fd-5cc77d2baac1",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        32,
+        4592
+      ],
+      "name": "Update Conversation",
+      "typeVersion": 1
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Tally Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Data": {
+      "main": [
+        [
+          {
+            "node": "Check Patient Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Patient Exists": {
+      "main": [
+        [
+          {
+            "node": "Patient doesnt Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patient doesnt Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Patient1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Patient1": {
+      "main": [
+        [
+          {
+            "node": "Update Medical Record1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[Supabase] Get Patient": {
+      "main": [
+        [
+          {
+            "node": "Patient inconnu ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patient inconnu ?": {
+      "main": [
+        [
+          {
+            "node": "Redirect Intake",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[Supabase] Check Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[Supabase] Check Slot": {
+      "main": [
+        [
+          {
+            "node": "Créneau libre ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créneau libre ?": {
+      "main": [
+        [
+          {
+            "node": "[Supabase] Insert Appt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposer Alternatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[Supabase] Insert Appt": {
+      "main": [
+        [
+          {
+            "node": "[Supabase] Log Conv",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[Supabase] Log Conv": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Data1": {
+      "main": [
+        [
+          {
+            "node": "[Supabase] Get medecin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Welcome": {
+      "main": [
+        [
+          {
+            "node": "EMAIL Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Patient": {
+      "main": [
+        [
+          {
+            "node": "Email Docteur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Docteur": {
+      "main": [
+        [
+          {
+            "node": "[Supabase] Insert Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Confirm": {
+      "main": [
+        [
+          {
+            "node": "SMS Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Confirm": {
+      "main": [
+        [
+          {
+            "node": "Email Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[Supabase] Get medecin": {
+      "main": [
+        [
+          {
+            "node": "[Supabase] Get Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient Info": {
+      "main": [
+        [
+          {
+            "node": "Get Appointment Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointment Info": {
+      "main": [
+        [
+          {
+            "node": "Merge & Prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge & Prepare": {
+      "main": [
+        [
+          {
+            "node": "Switch Canal1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Hour1": {
+      "main": [
+        [
+          {
+            "node": "Get Pending Reminders1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending Reminders1": {
+      "main": [
+        [
+          {
+            "node": "Get Patient Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Canal1": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send SMS1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp1": {
+      "main": [
+        [
+          {
+            "node": "Update Reminder Sent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS1": {
+      "main": [
+        [
+          {
+            "node": "Update Reminder Sent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email1": {
+      "main": [
+        [
+          {
+            "node": "Update Reminder Sent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Reminder Sent1": {
+      "main": [
+        [
+          {
+            "node": "Log Message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio Inbound Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract & Clean Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract & Clean Phone": {
+      "main": [
+        [
+          {
+            "node": "Get Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient": {
+      "main": [
+        [
+          {
+            "node": "Patient Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patient Exists?": {
+      "main": [
+        [
+          {
+            "node": "Get Last Appt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Unknown Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Unknown Patient": {
+      "main": [
+        [
+          {
+            "node": "Log Unknown Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Appt": {
+      "main": [
+        [
+          {
+            "node": "Appt Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appt Exists?": {
+      "main": [
+        [
+          {
+            "node": "Get Medecin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply No Appt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply No Appt": {
+      "main": [
+        [
+          {
+            "node": "Log No Appt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medecin": {
+      "main": [
+        [
+          {
+            "node": "Parse & Merge Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Merge Context": {
+      "main": [
+        [
+          {
+            "node": "Switch Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Appt Confirm": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Confirm Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Confirm Reply": {
+      "main": [
+        [
+          {
+            "node": "Email Doctor Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Doctor Confirm": {
+      "main": [
+        [
+          {
+            "node": "Log Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Appt Cancel": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Cancel Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Cancel Reply": {
+      "main": [
+        [
+          {
+            "node": "Email Patient Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Patient Cancel": {
+      "main": [
+        [
+          {
+            "node": "Email Doctor Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Doctor Cancel": {
+      "main": [
+        [
+          {
+            "node": "Log Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Unknown Reply": {
+      "main": [
+        [
+          {
+            "node": "Log Unknown Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Action": {
+      "main": [
+        [
+          {
+            "node": "Update Appt Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Appt Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp Unknown Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Medical Record1": {
+      "main": [
+        [
+          {
+            "node": "SMS Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Patient": {
+      "main": [
+        [
+          {
+            "node": "Create Medical Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Medical Record": {
+      "main": [
+        [
+          {
+            "node": "SMS Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient1": {
+      "main": [
+        [
+          {
+            "node": "Patient Exists?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patient Exists?1": {
+      "main": [
+        [
+          {
+            "node": "Get Medical Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Doc Confirm": {
+      "main": [
+        [
+          {
+            "node": "Log Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Medical Record": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Doc Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Doc Update": {
+      "main": [
+        [
+          {
+            "node": "Update Medical Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Raw Message": {
+      "main": [
+        [
+          {
+            "node": "Prepare Doc Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medical Record": {
+      "main": [
+        [
+          {
+            "node": "Log Raw Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Unknown": {
+      "main": [
+        [
+          {
+            "node": "Log Unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Phone & Media": {
+      "main": [
+        [
+          {
+            "node": "Get Patient1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio Doc Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Phone & Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Trigger Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Trigger Data": {
+      "main": [
+        [
+          {
+            "node": "Get Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointment": {
+      "main": [
+        [
+          {
+            "node": "Appointment Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appointment Exists?": {
+      "main": [
+        [
+          {
+            "node": "Get Patient2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Error - Appt Not Found1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medical Acts": {
+      "main": [
+        [
+          {
+            "node": "Calculate Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Invoice": {
+      "main": [
+        [
+          {
+            "node": "Prepare PDF Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare PDF Body": {
+      "main": [
+        [
+          {
+            "node": "Generate PDF (PDFMonkey)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate PDF (PDFMonkey)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Invoice Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invoice Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Invoice": {
+      "main": [
+        [
+          {
+            "node": "Email Invoice1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "WhatsApp Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Invoice": {
+      "main": [
+        [
+          {
+            "node": "Update Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Appointment": {
+      "main": [
+        [
+          {
+            "node": "Log Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Error - Appt Not Found1": {
+      "main": [
+        [
+          {
+            "node": "Log Error - Appt Not Found1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient2": {
+      "main": [
+        [
+          {
+            "node": "Get Medecin1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medecin1": {
+      "main": [
+        [
+          {
+            "node": "Get Medical Acts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Invoice1": {
+      "main": [
+        [
+          {
+            "node": "Update Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Day at 9h": {
+      "main": [
+        [
+          {
+            "node": "Get Yesterday Appts1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Insert Follow Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Follow Up": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Follow Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Follow Up": {
+      "main": [
+        [
+          {
+            "node": "Log Follow Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Follow Up": {
+      "main": [
+        [
+          {
+            "node": "Update Appt Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Appt Sent": {
+      "main": [
+        [
+          {
+            "node": "Log Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient3": {
+      "main": [
+        [
+          {
+            "node": "Prepare Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Yesterday Appts1": {
+      "main": [
+        [
+          {
+            "node": "Has Appointments?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Appointments?1": {
+      "main": [
+        [
+          {
+            "node": "Get Patient3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tally Followup Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Tally Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Tally Response": {
+      "main": [
+        [
+          {
+            "node": "Get Patient4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Appointment": {
+      "main": [
+        [
+          {
+            "node": "Save Followup Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Followup Response": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Confirm Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Confirm Receipt": {
+      "main": [
+        [
+          {
+            "node": "Is Urgent?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Needs Appointment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Get Medecin2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Alert Medecin": {
+      "main": [
+        [
+          {
+            "node": "Insert Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Appointment?": {
+      "main": [
+        [
+          {
+            "node": "Calculate New Appt Date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate New Appt Date": {
+      "main": [
+        [
+          {
+            "node": "Create New Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create New Appointment": {
+      "main": [
+        [
+          {
+            "node": "Email New Appt Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient4": {
+      "main": [
+        [
+          {
+            "node": "Get Last Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medecin2": {
+      "main": [
+        [
+          {
+            "node": "Email Alert Medecin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email New Appt Patient": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp New Appt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Unconfirmed Appts": {
+      "main": [
+        [
+          {
+            "node": "Format Appt Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Appt Alerts": {
+      "main": [
+        [
+          {
+            "node": "Get Untreated Messages1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Appt Msg Alerts": {
+      "main": [
+        [
+          {
+            "node": "Get Urgent Followups1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge ALL Alerts": {
+      "main": [
+        [
+          {
+            "node": "Insert Alert1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Urgent": {
+      "main": [
+        [
+          {
+            "node": "Get Patient Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient Alert": {
+      "main": [
+        [
+          {
+            "node": "Merge Context Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Context Alert": {
+      "main": [
+        [
+          {
+            "node": "Email Staff1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Alert Resolved": {
+      "main": [
+        [
+          {
+            "node": "Extract Alert ID1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 Min1": {
+      "main": [
+        [
+          {
+            "node": "Get Unconfirmed Appts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Untreated Messages1": {
+      "main": [
+        [
+          {
+            "node": "Merge Appt Msg Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Urgent Followups1": {
+      "main": [
+        [
+          {
+            "node": "Merge ALL Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Alert1": {
+      "main": [
+        [
+          {
+            "node": "Is Urgent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Staff1": {
+      "main": [
+        []
+      ]
+    },
+    "Extract Alert ID1": {
+      "main": [
+        [
+          {
+            "node": "Update Alert Resolved1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Phone & Msg": {
+      "main": [
+        [
+          {
+            "node": "Get Patient Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient Router": {
+      "main": [
+        [
+          {
+            "node": "NLP Classify Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NLP Classify Intent": {
+      "main": [
+        [
+          {
+            "node": "Log Raw Message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Conversation": {
+      "main": [
+        [
+          {
+            "node": "Prepare Context Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Context Update": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Intent": {
+      "main": [
+        [
+          {
+            "node": "Route to Workflow 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route to Workflow 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route to Workflow 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Urgent Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp FAQ Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Urgent Alert": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Urgent Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio Inbound Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Extract Phone & Msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Raw Message1": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Update Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Conversation": {
+      "main": [
+        [
+          {
+            "node": "Switch Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}

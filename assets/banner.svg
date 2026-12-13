@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-labelledby="title desc">
+ <title id="title">ClinicFlow — Healthcare Workflow Automation</title><desc id="desc">Pastel lavender, rose and mint academic engineering portfolio banner with connected workflow nodes.</desc>
+ <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#F9E2EC"/><stop offset=".55" stop-color="#E8DDF7"/><stop offset="1" stop-color="#D9F0E5"/></linearGradient><pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#8875A0" stroke-opacity=".10"/></pattern></defs>
+ <rect width="1200" height="310" rx="18" fill="url(#bg)"/><rect width="1200" height="310" rx="18" fill="url(#grid)"/>
+ <rect x="60" y="48" width="6" height="214" rx="3" fill="#B781A4"/>
+ <text x="90" y="84" fill="#795779" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" letter-spacing="3">ENGINEERING PORTFOLIO · PFA 2026</text>
+ <text x="88" y="157" fill="#43304F" font-family="Arial,Helvetica,sans-serif" font-size="67" font-weight="700">ClinicFlow</text>
+ <text x="94" y="199" fill="#5F4E72" font-family="Arial,Helvetica,sans-serif" font-size="25">Healthcare workflow automation</text>
+ <text x="94" y="244" fill="#795779" font-family="Arial,Helvetica,sans-serif" font-size="18" letter-spacing="1.5">n8n  /  SUPABASE  /  API INTEGRATION</text>
+ <g fill="none" stroke="#9B7DB0" stroke-width="3" stroke-opacity=".7"><path d="M838 91H924L1002 160H1098M838 228H924L1002 160M924 91V228"/><circle cx="1002" cy="160" r="115" stroke-opacity=".18"/><circle cx="1002" cy="160" r="85" stroke-opacity=".22"/></g>
+ <g stroke="#A98BB4" stroke-width="2"><rect x="808" y="68" width="60" height="46" rx="13" fill="#F9E3EC"/><rect x="808" y="205" width="60" height="46" rx="13" fill="#DDF2E8"/><rect x="894" y="68" width="60" height="46" rx="13" fill="#E4D7F5"/><rect x="894" y="205" width="60" height="46" rx="13" fill="#E4D7F5"/><rect x="970" y="135" width="64" height="50" rx="13" fill="#F0D9E9"/><rect x="1070" y="137" width="55" height="46" rx="13" fill="#DDF2E8"/></g>
+ <g fill="none" stroke="#775D86" stroke-width="3" stroke-linecap="round"><path d="M829 91h18m-9-9v18M829 228h18m-9-9v18M915 91h18m-18 6h13M915 228h18m-18 6h13M983 160h38m-19-14v28M1083 160l7 7 19-16"/></g>
+ <path d="M1135 52v20m-10-10h20M775 149v14m-7-7h14" stroke="#BA8AAD" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,14 @@
+# Optional local-only exploration, not the original Hostinger configuration.
+services:
+  n8n:
+    image: ${N8N_IMAGE:?Choose a compatible pinned n8n image in .env}
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Generate a private encryption key}
+      GENERIC_TIMEZONE: Africa/Casablanca
+      TZ: Africa/Casablanca
+    volumes:
+      - clinicflow_n8n_data:/home/node/.n8n
+volumes:
+  clinicflow_n8n_data:
